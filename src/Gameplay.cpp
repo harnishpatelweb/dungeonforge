@@ -16,6 +16,11 @@ namespace
 {
     constexpr int TILE = 40;
 
+    Rectangle MerchantButton()
+    {
+        return Rectangle{635, 665, 245, 38};
+    }
+
     float Noise(int x, int y)
     {
         std::uint32_t n =
@@ -54,6 +59,24 @@ namespace
     Rectangle ContinueButton()
     {
         return Rectangle{475, 490, 330, 52};
+    }
+
+    Rectangle VictoryButton(int index)
+    {
+        return Rectangle{
+            315.0f + index * 330.0f,
+            555, 320, 52
+        };
+    }
+
+    bool VictoryClicked(int index)
+    {
+        return CheckCollisionPointRec(
+            GetMousePosition(),
+            VictoryButton(index)
+        ) && IsMouseButtonPressed(
+            MOUSE_BUTTON_LEFT
+        );
     }
 }
 
@@ -114,6 +137,7 @@ void Gameplay::InitializeLevel()
 
     elapsedTime = 0.0f;
     levelComplete = false;
+    victoryMenuRequested = false;
     saveSuccessful = true;
 
     goldSpent = 0;
@@ -208,6 +232,17 @@ bool Gameplay::IsLevelComplete() const
     return levelComplete;
 }
 
+bool Gameplay::IsVictory() const
+{
+    return levelComplete &&
+        dungeon.GetLevel() == Config::TOTAL_LEVELS;
+}
+
+bool Gameplay::VictoryMenuRequested() const
+{
+    return victoryMenuRequested;
+}
+
 bool Gameplay::IsNearExit() const
 {
     Rectangle exit = dungeon.GetExitBounds();
@@ -234,6 +269,33 @@ void Gameplay::Update(float deltaTime)
     if (merchantOpen)
     {
         UpdateMerchant();
+        return;
+    }
+
+    if (IsVictory())
+    {
+        bool replay = VictoryClicked(0) ||
+            IsKeyPressed(KEY_ENTER);
+
+        bool menu = VictoryClicked(1) ||
+            IsKeyPressed(KEY_ESCAPE);
+
+        if (replay || menu)
+        {
+            if (!saveSuccessful)
+            {
+                saveSuccessful = progress.Save();
+
+                if (!saveSuccessful)
+                    return;
+            }
+
+            if (menu)
+                victoryMenuRequested = true;
+            else
+                Reset();
+        }
+
         return;
     }
 
@@ -297,6 +359,24 @@ void Gameplay::Update(float deltaTime)
     if (selectorWasOpen ||
         LevelSelector::IsOpen())
     {
+        return;
+    }
+
+    if (player.IsAlive() &&
+        (IsKeyPressed(KEY_B) ||
+        (CheckCollisionPointRec(
+            GetMousePosition(),
+            MerchantButton()
+        ) && IsMouseButtonPressed(
+            MOUSE_BUTTON_LEFT
+        ))))
+    {
+        merchantOpen = true;
+        purchaseSuccessful = false;
+
+        merchantMessage =
+            "Combat paused - Shop safely.";
+
         return;
     }
 
@@ -724,8 +804,9 @@ void Gameplay::DrawHUD() const
 
     if (remaining > 0)
     {
-        objective =
-            "Defeat all enemies to reveal the dungeon key";
+        objective = combat.IsBossAlive()
+            ? "Defeat The Fallen King and his guards"
+            : "Defeat all enemies to reveal the dungeon key";
     }
     else if (!items.HasKey())
     {
@@ -801,6 +882,18 @@ void Gameplay::DrawFooter() const
         Theme::TEXT_SECONDARY
     );
 
+    if (!levelComplete && player.IsAlive())
+    {
+        UI::Button(
+            MerchantButton(),
+            "Merchant [B]",
+            CheckCollisionPointRec(
+                GetMousePosition(),
+                MerchantButton()
+            )
+        );
+    }
+
     LevelSelector::Draw(
         dungeon.GetLevel(),
         progress.GetHighestUnlocked(),
@@ -810,6 +903,273 @@ void Gameplay::DrawFooter() const
 
 void Gameplay::DrawCompletionOverlay() const
 {
+    if (IsVictory())
+    {
+        Color gold = Theme::ACCENT_GOLD;
+        Color light = Theme::GOLD_LIGHT;
+
+        float time = static_cast<float>(GetTime());
+
+        DrawRectangle(
+            0, 0,
+            Config::SCREEN_WIDTH,
+            Config::SCREEN_HEIGHT,
+            Fade(BLACK, 0.90f)
+        );
+
+        UI::DrawPanel(
+            Rectangle{270, 25, 740, 670},
+            0.98f
+        );
+
+        // Animated golden particles.
+        for (int i = 0; i < 42; ++i)
+        {
+            float x = 285 +
+                Noise(i, 17) * 710;
+
+            float y = 40 + std::fmod(
+                Noise(i, 31) * 630 +
+                time * (12 + i % 5),
+                630.0f
+            );
+
+            float alpha = 0.18f +
+                0.18f * std::sin(
+                    time * 2.0f + i
+                );
+
+            DrawCircleV(
+                Vector2{x, y},
+                1.0f + Noise(i, 12) * 1.5f,
+                Fade(gold, alpha)
+            );
+        }
+
+        // Soft golden crown glow.
+        DrawCircleGradient(
+            Vector2{640, 110},
+            135,
+            Fade(gold, 0.20f),
+            BLANK
+        );
+
+        // Decorative laurel branches.
+        for (int side : {-1, 1})
+        {
+            Vector2 previous{
+                640.0f + side * 75.0f,
+                158
+            };
+
+            for (int i = 0; i < 7; ++i)
+            {
+                float x = 640.0f +
+                    side * (75 + i * 9 - i * i * 0.6f);
+
+                float y = 158.0f - i * 14;
+
+                Vector2 current{x, y};
+
+                DrawLineEx(
+                    previous, current,
+                    2, Fade(gold, 0.75f)
+                );
+
+                DrawEllipse(
+                    static_cast<int>(x + side * 8),
+                    static_cast<int>(y - 4),
+                    5, 9,
+                    Fade(gold, 0.85f)
+                );
+
+                previous = current;
+            }
+        }
+
+        // Royal crown.
+        DrawRectangleRec(
+            Rectangle{580, 100, 120, 36},
+            gold
+        );
+
+        DrawTriangle(
+            Vector2{580, 108},
+            Vector2{620, 108},
+            Vector2{575, 62},
+            gold
+        );
+
+        DrawTriangle(
+            Vector2{600, 108},
+            Vector2{680, 108},
+            Vector2{640, 42},
+            gold
+        );
+
+        DrawTriangle(
+            Vector2{660, 108},
+            Vector2{700, 108},
+            Vector2{705, 62},
+            gold
+        );
+
+        DrawRectangleRounded(
+            Rectangle{578, 130, 124, 15},
+            0.25f, 6, light
+        );
+
+        DrawPoly(
+            Vector2{640, 112},
+            4, 13, 0, light
+        );
+
+        DrawPoly(
+            Vector2{640, 112},
+            4, 9, 0,
+            Color{160, 35, 45, 255}
+        );
+
+        // Crown highlights.
+        for (float x : {575.0f, 640.0f, 705.0f})
+        {
+            DrawCircleV(
+                Vector2{x, x == 640 ? 42.0f : 62.0f},
+                4, light
+            );
+        }
+
+        UI::DrawHeading(
+            "VICTORY",
+            640, 170, 54, gold
+        );
+
+        FontManager::DrawCentered(
+            "The King Has Fallen",
+            640, 235, 28, light, true
+        );
+
+        FontManager::DrawCentered(
+            "The darkness has been conquered.",
+            640, 273, 20,
+            Theme::TEXT_PRIMARY
+        );
+
+        FontManager::DrawCentered(
+            "Your legend will live on.",
+            640, 300, 18,
+            Theme::TEXT_SECONDARY
+        );
+
+        UI::DrawDecorativeLine(
+            640, 333, 580
+        );
+
+        const char* labels[] = {
+            "Final Enemies Defeated",
+            "Gold Earned",
+            "Health Remaining",
+            "Chambers Unlocked"
+        };
+
+        std::string values[] = {
+            TextFormat(
+                "%d / %d",
+                combat.GetTotalEnemies() -
+                    combat.GetRemainingEnemies(),
+                combat.GetTotalEnemies()
+            ),
+            TextFormat(
+                "%d Gold",
+                GetLevelCoins()
+            ),
+            TextFormat(
+                "%d / %d HP",
+                player.GetHealth(),
+                player.GetMaxHealth()
+            ),
+            TextFormat(
+                "%02d / %02d",
+                progress.GetHighestUnlocked(),
+                Config::TOTAL_LEVELS
+            )
+        };
+
+        for (int i = 0; i < 4; ++i)
+        {
+            float x = 315 + (i % 2) * 330;
+            float y = 350 + (i / 2) * 80;
+
+            Rectangle card{x, y, 320, 70};
+
+            DrawRectangleRec(
+                card,
+                Color{17, 21, 30, 255}
+            );
+
+            DrawRectangleLinesEx(
+                card, 1, Theme::GOLD_DARK
+            );
+
+            FontManager::DrawCentered(
+                labels[i],
+                x + 160, y + 8, 16,
+                Theme::TEXT_SECONDARY
+            );
+
+            FontManager::DrawCentered(
+                values[i].c_str(),
+                x + 160, y + 31, 24,
+                i == 2 ? Theme::SUCCESS : gold
+            );
+        }
+
+        FontManager::DrawCentered(
+            TextFormat(
+                "Remaining gold: %d",
+                GetTotalCoins()
+            ),
+            640, 515, 20, light
+        );
+
+        bool menuHovered = CheckCollisionPointRec(
+            GetMousePosition(),
+            VictoryButton(1)
+        );
+
+        UI::Button(
+            VictoryButton(0),
+            saveSuccessful
+                ? "Play Again"
+                : "Retry Save",
+            !menuHovered
+        );
+
+        UI::Button(
+            VictoryButton(1),
+            "Main Menu",
+            menuHovered
+        );
+
+        FontManager::DrawCentered(
+            saveSuccessful
+                ? "Final chamber conquered - Progress saved"
+                : "Progress could not be saved - Retry",
+            640, 625, 17,
+            saveSuccessful
+                ? Theme::SUCCESS
+                : Theme::DANGER
+        );
+
+        FontManager::DrawCentered(
+            "Enter to Play Again | Esc for Main Menu",
+            640, 658, 15,
+            Theme::TEXT_SECONDARY
+        );
+
+        return;
+    }
+
     DrawRectangle(
         0, 0,
         Config::SCREEN_WIDTH,
@@ -909,12 +1269,13 @@ void Gameplay::Draw() const
     if (merchantOpen)
     {
         MerchantUI::Draw(
-            dungeon.GetLevel(),
+            MerchantAccessLevel(),
             GetTotalCoins(),
             player.GetHealth(),
             player.GetEquipment(),
             merchantMessage.c_str(),
-            purchaseSuccessful
+            purchaseSuccessful,
+            !levelComplete
         );
 
         return;
@@ -956,6 +1317,10 @@ void Gameplay::Draw() const
     }
 
     DrawHUD();
+
+    if (combat.HasBoss())
+        combat.DrawBossHUD();
+
     DrawFooter();
 
     if (levelComplete)
@@ -968,10 +1333,10 @@ void Gameplay::Draw() const
 PurchaseResult Gameplay::PurchaseEquipment(
     ShopItem item)
 {
-    if (!levelComplete || !saveSuccessful)
+    if (!merchantOpen || !player.IsAlive())
         return PurchaseResult::INVALID_ITEM;
 
-    if (dungeon.GetLevel() >= Config::TOTAL_LEVELS)
+    if (levelComplete && !saveSuccessful)
         return PurchaseResult::INVALID_ITEM;
 
     int gold = GetTotalCoins();
@@ -984,7 +1349,7 @@ PurchaseResult Gameplay::PurchaseEquipment(
 
     PurchaseResult result = Merchant::Purchase(
         item,
-        dungeon.GetLevel(),
+        MerchantAccessLevel(),
         gold,
         health,
         equipment
@@ -1034,8 +1399,26 @@ void Gameplay::UpdateMerchant()
         return;
     }
 
-    if (MerchantUI::ContinuePressed())
+    if (MerchantUI::ContinuePressed() ||
+        (!levelComplete && IsKeyPressed(KEY_B)))
     {
-        AdvanceLevel();
+        if (levelComplete)
+        {
+            AdvanceLevel();
+        }
+        else
+        {
+            merchantOpen = false;
+        }
     }
+}
+
+
+int Gameplay::MerchantAccessLevel() const
+{
+    return std::max(
+        1,
+        dungeon.GetLevel() -
+            (levelComplete ? 0 : 1)
+    );
 }

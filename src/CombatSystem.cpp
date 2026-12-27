@@ -7,6 +7,7 @@
 #include "FontManager.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -93,6 +94,67 @@ void CombatSystem::Reset(const Dungeon& dungeon)
     floatingTexts.clear();
 
     coins = 0;
+
+    bossActive = false;
+    lastBossHitId = 0;
+
+    if (dungeon.GetLevel() == Config::TOTAL_LEVELS)
+    {
+        Rectangle arena = dungeon.GetArena();
+
+        Vector2 preferred{640, 350};
+
+        float bestDistance = 1000000.0f;
+
+        Vector2 bestPosition = preferred;
+
+        for (float y = arena.y + 85;
+             y <= arena.y + arena.height - 45;
+             y += 10)
+        {
+            for (float x = arena.x + 45;
+                 x <= arena.x + arena.width - 45;
+                 x += 10)
+            {
+                Rectangle bounds{
+                    x - 27, y - 27, 54, 54
+                };
+
+                if (dungeon.Collides(bounds))
+                    continue;
+
+                Vector2 spawn = dungeon.GetSpawnPosition();
+
+                if (std::hypot(
+                    x - spawn.x,
+                    y - spawn.y
+                ) < 180)
+                    continue;
+
+                float distance = std::hypot(
+                    x - preferred.x,
+                    y - preferred.y
+                );
+
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestPosition = Vector2{x, y};
+                }
+            }
+        }
+
+        boss.Reset(bestPosition);
+        bossActive = true;
+
+        if (bestDistance == 1000000.0f)
+        {
+            TraceLog(
+                LOG_ERROR,
+                "No valid boss spawn found"
+            );
+        }
+    }
 
     for (const EnemySpawn& spawn :
          SpawnData::Enemies(dungeon.GetLevel()))
@@ -249,6 +311,10 @@ void CombatSystem::Update(
 
     ProcessPlayerAttack(player, dungeon);
 
+    ProcessBossAttack(player, dungeon);
+
+    UpdateBoss(deltaTime, player, dungeon);
+
     for (Enemy& enemy : enemies)
     {
         int previousHealth = player.GetHealth();
@@ -284,6 +350,9 @@ void CombatSystem::Update(
 
 void CombatSystem::Draw() const
 {
+    if (bossActive)
+        boss.Draw();
+
     for (const Enemy& enemy : enemies)
     {
         enemy.Draw();
@@ -325,7 +394,8 @@ int CombatSystem::GetCoins() const
 
 int CombatSystem::GetRemainingEnemies() const
 {
-    return static_cast<int>(
+    return (IsBossAlive() ? 1 : 0) +
+        static_cast<int>(
         std::count_if(
             enemies.begin(),
             enemies.end(),
@@ -339,5 +409,207 @@ int CombatSystem::GetRemainingEnemies() const
 
 int CombatSystem::GetTotalEnemies() const
 {
-    return static_cast<int>(enemies.size());
+    return static_cast<int>(enemies.size()) +
+        (bossActive ? 1 : 0);
+}
+
+
+bool CombatSystem::HasBoss() const
+{
+    return bossActive;
+}
+
+bool CombatSystem::IsBossAlive() const
+{
+    return bossActive && boss.IsAlive();
+}
+
+void CombatSystem::DrawBossHUD() const
+{
+    if (bossActive)
+        boss.DrawHealthBar();
+}
+
+void CombatSystem::ProcessBossAttack(
+    Player& player,
+    const Dungeon& dungeon)
+{
+    if (!IsBossAlive() ||
+        !player.IsAlive() ||
+        !player.IsAttacking())
+    {
+        return;
+    }
+
+    std::uint64_t attackId =
+        player.GetAttackId();
+
+    if (lastBossHitId == attackId)
+        return;
+
+    if (!CheckCollisionRecs(
+        player.GetAttackBounds(),
+        boss.GetBounds()))
+    {
+        return;
+    }
+
+    if (!ClearAttackPath(
+        player.GetPosition(),
+        boss.GetPosition(),
+        dungeon))
+    {
+        return;
+    }
+
+    lastBossHitId = attackId;
+
+    int previousHealth = boss.GetHealth();
+
+    boss.TakeDamage(
+        player.GetAttackDamage()
+    );
+
+    Vector2 position = boss.GetPosition();
+    position.y -= 95;
+
+    AddFloatingText(
+        position,
+        previousHealth - boss.GetHealth(),
+        Theme::GOLD_LIGHT
+    );
+
+    if (!boss.IsAlive())
+    {
+        int reward = boss.GetCoinReward();
+
+        coins += reward;
+
+        AddFloatingText(
+            boss.GetPosition(),
+            reward,
+            Theme::ACCENT_GOLD,
+            true
+        );
+    }
+}
+
+void CombatSystem::UpdateBoss(
+    float deltaTime,
+    Player& player,
+    const Dungeon& dungeon)
+{
+    if (!IsBossAlive())
+        return;
+
+    int previousHealth = player.GetHealth();
+
+    boss.Update(
+        deltaTime,
+        dungeon,
+        player
+    );
+
+    int damage =
+        previousHealth - player.GetHealth();
+
+    if (damage > 0)
+    {
+        Vector2 p = player.GetPosition();
+        p.y -= 50;
+
+        AddFloatingText(
+            p,
+            damage,
+            Theme::DANGER
+        );
+    }
+
+    while (boss.ConsumeSummonRequest())
+    {
+        SpawnBossGuards(dungeon, player);
+    }
+}
+
+void CombatSystem::SpawnBossGuards(
+    const Dungeon& dungeon,
+    const Player& player)
+{
+    Rectangle arena = dungeon.GetArena();
+
+    Vector2 center = boss.GetPosition();
+
+    int spawned = 0;
+
+    for (float radius : {150.0f, 220.0f, 300.0f})
+    {
+        for (int i = 0; i < 16; ++i)
+        {
+            float angle = i * 0.39269908f;
+
+            Vector2 position{
+                center.x + std::cos(angle) * radius,
+                center.y + std::sin(angle) * radius
+            };
+
+            Rectangle bounds{
+                position.x - 15,
+                position.y - 15,
+                30, 30
+            };
+
+            if (bounds.x < arena.x ||
+                bounds.y < arena.y ||
+                bounds.x + bounds.width >
+                    arena.x + arena.width ||
+                bounds.y + bounds.height >
+                    arena.y + arena.height ||
+                dungeon.Collides(bounds))
+            {
+                continue;
+            }
+
+            Vector2 target = player.GetPosition();
+
+            if (std::hypot(
+                position.x - target.x,
+                position.y - target.y
+            ) < 110)
+            {
+                continue;
+            }
+
+            bool occupied = false;
+
+            for (const Enemy& enemy : enemies)
+            {
+                if (enemy.IsAlive() &&
+                    CheckCollisionRecs(
+                        bounds,
+                        enemy.GetBounds()
+                    ))
+                {
+                    occupied = true;
+                    break;
+                }
+            }
+
+            if (occupied)
+                continue;
+
+            std::size_t before = enemies.size();
+
+            Spawn(
+                EnemyType::SKELETON,
+                position,
+                dungeon
+            );
+
+            if (enemies.size() > before)
+                ++spawned;
+
+            if (spawned >= 2)
+                return;
+        }
+    }
 }

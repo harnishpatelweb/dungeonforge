@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Enemy.h"
+#include "FallenKing.h"
 #include "raylib.h"
 
 #include <vector>
@@ -37,12 +38,37 @@ public:
     int GetRemainingEnemies() const;
     int GetTotalEnemies() const;
 
+    bool HasBoss() const;
+    bool IsBossAlive() const;
+    void DrawBossHUD() const;
+
 private:
     std::vector<Enemy> enemies;
     std::vector<std::uint64_t> lastHitIds;
     std::vector<FloatingText> floatingTexts;
 
     int coins;
+
+    FallenKing boss;
+    bool bossActive = false;
+
+    std::uint64_t lastBossHitId = 0;
+
+    void ProcessBossAttack(
+        Player& player,
+        const Dungeon& dungeon
+    );
+
+    void UpdateBoss(
+        float deltaTime,
+        Player& player,
+        const Dungeon& dungeon
+    );
+
+    void SpawnBossGuards(
+        const Dungeon& dungeon,
+        const Player& player
+    );
 
     void Spawn(
         EnemyType type,

@@ -17,6 +17,7 @@ namespace MerchantUI
         int health,
         const Equipment& equipment,
         const char* message,
-        bool purchaseSuccessful
+        bool purchaseSuccessful,
+        bool duringCombat
     );
 }

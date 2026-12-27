@@ -25,6 +25,8 @@ public:
 
     bool IsPlayerAlive() const;
     bool IsLevelComplete() const;
+    bool IsVictory() const;
+    bool VictoryMenuRequested() const;
 
     int GetCurrentLevel() const;
     int GetTotalCoins() const;
@@ -43,6 +45,7 @@ private:
     float elapsedTime;
     bool levelComplete;
     bool saveSuccessful;
+    bool victoryMenuRequested = false;
     int goldSpent = 0;
 
     bool merchantOpen = false;
@@ -52,6 +55,7 @@ private:
         "Choose your equipment wisely.";
 
     void UpdateMerchant();
+    int MerchantAccessLevel() const;
 
     PurchaseResult PurchaseEquipment(ShopItem item);
 

@@ -233,6 +233,19 @@ void Game::Update(float deltaTime)
             break;
 
         case GameState::PLAYING:
+            if (gameplay.IsVictory())
+            {
+                gameplay.Update(deltaTime);
+
+                if (gameplay.VictoryMenuRequested())
+                {
+                    selectedMenuItem = 0;
+                    state = GameState::MAIN_MENU;
+                }
+
+                break;
+            }
+
             if (LevelSelector::IsOpen() &&
                 InputManager::PausePressed())
             {

@@ -333,7 +333,8 @@ namespace MerchantUI
         int health,
         const Equipment& equipment,
         const char* message,
-        bool purchaseSuccessful)
+        bool purchaseSuccessful,
+        bool duringCombat)
     {
         DrawRectangleGradientV(
             0, 0,
@@ -355,7 +356,9 @@ namespace MerchantUI
         );
 
         FontManager::DrawCentered(
-            "Prepare yourself for the darkness ahead.",
+            duringCombat
+                ? "Combat paused - Prepare for battle."
+                : "Prepare yourself for the darkness ahead.",
             640, 84, 19,
             Theme::TEXT_SECONDARY
         );
@@ -382,7 +385,7 @@ namespace MerchantUI
 
         FontManager::Draw(
             TextFormat(
-                "Chamber Cleared: %02d",
+                "Shop Tier: %02d",
                 completedLevel
             ),
             960, 135, 20,
@@ -537,7 +540,9 @@ namespace MerchantUI
 
         UI::Button(
             ContinueButton(),
-            "Continue Adventure",
+            duringCombat
+                ? "Return to Battle"
+                : "Continue Adventure",
             CheckCollisionPointRec(
                 GetMousePosition(),
                 ContinueButton()

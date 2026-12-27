@@ -28,6 +28,7 @@ add_executable(DungeonForge
     src/HazardSystem.cpp
     src/Merchant.cpp
     src/MerchantUI.cpp
+    src/FallenKing.cpp
 )
 
 target_include_directories(DungeonForge PRIVATE include)
@@ -115,4 +116,26 @@ target_compile_options(
 add_test(
     NAME AdventureCheckpointValidation
     COMMAND AdventureValidation
+)
+
+
+# Automated final boss validation
+add_executable(BossValidation
+    tests/BossValidation.cpp
+)
+
+target_include_directories(
+    BossValidation PRIVATE include
+)
+
+target_compile_options(
+    BossValidation PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+add_test(
+    NAME BossCombatValidation
+    COMMAND BossValidation
 )
