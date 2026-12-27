@@ -1,3 +1,4 @@
+#include "LevelData.h"
 #include "Gameplay.h"
 #include "Config.h"
 #include "Theme.h"
@@ -27,45 +28,24 @@ namespace
 
     Color LevelLight(int level)
     {
-        switch (level)
-        {
-            case 2:
-                return Color{70, 210, 140, 255};
-
-            case 3:
-                return Color{245, 65, 35, 255};
-
-            default:
-                return Theme::TORCH;
-        }
+        return LevelData::Get(level).torch;
     }
 
     Color LevelStone(int level, int shade)
     {
-        if (level == 2)
-        {
-            return Color{
-                static_cast<unsigned char>(shade - 5),
-                static_cast<unsigned char>(shade + 7),
-                static_cast<unsigned char>(shade + 2),
-                255
-            };
-        }
+        Color base = LevelData::Get(level).stone;
 
-        if (level == 3)
+        auto channel = [shade](int value)
         {
-            return Color{
-                static_cast<unsigned char>(shade + 12),
-                static_cast<unsigned char>(shade - 3),
-                static_cast<unsigned char>(shade),
-                255
-            };
-        }
+            return static_cast<unsigned char>(
+                std::clamp(value + shade - 65, 0, 255)
+            );
+        };
 
         return Color{
-            static_cast<unsigned char>(shade),
-            static_cast<unsigned char>(shade + 2),
-            static_cast<unsigned char>(shade + 7),
+            channel(base.r),
+            channel(base.g),
+            channel(base.b),
             255
         };
     }
@@ -143,6 +123,7 @@ void Gameplay::InitializeLevel()
 
     combat.Reset(dungeon);
     items.Reset(dungeon);
+    hazards.Reset(dungeon);
 
     LevelSelector::Reset();
 }
@@ -282,7 +263,16 @@ void Gameplay::Update(float deltaTime)
 
     elapsedTime += deltaTime;
 
+    player.SetOnIce(
+        hazards.IsOnIce(player.GetPosition())
+    );
+
     player.Update(deltaTime, dungeon);
+
+    hazards.Update(deltaTime, player);
+
+    if (!player.IsAlive())
+        return;
 
     combat.Update(
         deltaTime,
@@ -489,6 +479,8 @@ void Gameplay::DrawDungeon() const
         1120, 130, 100, 500,
         BLANK, Fade(BLACK, 0.45f)
     );
+
+    hazards.Draw();
 
     dungeon.Draw(elapsedTime);
 
@@ -888,6 +880,27 @@ void Gameplay::Draw() const
     );
 
     DrawExitPrompt();
+
+    hazards.DrawDarkness(
+        player.GetPosition()
+    );
+
+    const char* warning =
+        hazards.GetWarning();
+
+    if (warning[0] != '\0')
+    {
+        DrawRectangleRec(
+            Rectangle{390, 540, 500, 34},
+            Fade(Theme::BACKGROUND, 0.94f)
+        );
+
+        FontManager::DrawCentered(
+            warning,
+            640, 547, 19,
+            Theme::DANGER
+        );
+    }
 
     DrawHUD();
     DrawFooter();

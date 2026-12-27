@@ -53,6 +53,9 @@ Player::Player()
 void Player::Reset(Vector2 spawnPosition)
 {
     position = spawnPosition;
+    iceVelocity = {0.0f, 0.0f};
+    onIce = false;
+
     direction = Direction::DOWN;
 
     health = maxHealth;
@@ -98,6 +101,27 @@ void Player::UpdateMovement(
 {
     Vector2 movement = InputManager::Movement();
 
+    if (onIce)
+    {
+        float blend = std::clamp(
+            deltaTime * 3.0f,
+            0.0f,
+            1.0f
+        );
+
+        iceVelocity.x +=
+            (movement.x - iceVelocity.x) * blend;
+
+        iceVelocity.y +=
+            (movement.y - iceVelocity.y) * blend;
+
+        movement = iceVelocity;
+    }
+    else
+    {
+        iceVelocity = movement;
+    }
+
     float length = std::sqrt(
         movement.x * movement.x +
         movement.y * movement.y
@@ -105,11 +129,14 @@ void Player::UpdateMovement(
 
     moving = false;
 
-    if (length <= 0)
+    if (length <= 0.025f)
         return;
 
-    movement.x /= length;
-    movement.y /= length;
+    if (!onIce || length > 1.0f)
+    {
+        movement.x /= length;
+        movement.y /= length;
+    }
 
     if (!IsAttacking())
     {
@@ -567,4 +594,10 @@ void Player::Draw() const
 void Player::SetHealth(int amount)
 {
     health = std::clamp(amount, 0, maxHealth);
+}
+
+
+void Player::SetOnIce(bool enabled)
+{
+    onIce = enabled;
 }

@@ -1,3 +1,4 @@
+#include "LevelData.h"
 #include "Dungeon.h"
 #include "Config.h"
 #include "Theme.h"
@@ -38,6 +39,26 @@ void Dungeon::LoadLevel(int level)
 
         case 3:
             BuildLevelThree();
+            break;
+
+        case 4:
+            BuildLevelFour();
+            break;
+
+        case 5:
+            BuildLevelFive();
+            break;
+
+        case 6:
+            BuildLevelSix();
+            break;
+
+        case 7:
+            BuildLevelSeven();
+            break;
+
+        case 8:
+            BuildLevelEight();
             break;
     }
 }
@@ -176,7 +197,7 @@ void Dungeon::BuildLevelTwo()
     );
 }
 
-void Dungeon::BuildLevelThree()
+void Dungeon::BuildLevelSeven()
 {
     spawnPosition = {640, 560};
 
@@ -261,20 +282,7 @@ int Dungeon::GetLevel() const
 
 const char* Dungeon::GetName() const
 {
-    switch (currentLevel)
-    {
-        case 1:
-            return "The Forgotten Dungeon";
-
-        case 2:
-            return "The Hollow Crypt";
-
-        case 3:
-            return "The Infernal Sanctum";
-
-        default:
-            return "Unknown Dungeon";
-    }
+    return LevelData::Get(currentLevel).name;
 }
 
 Vector2 Dungeon::GetSpawnPosition() const
@@ -320,16 +328,7 @@ void Dungeon::DrawWall(Rectangle bounds) const
         Fade(BLACK, 0.45f)
     );
 
-    Color stone = {69, 72, 83, 255};
-
-    if (currentLevel == 2)
-    {
-        stone = Color{53, 72, 66, 255};
-    }
-    else if (currentLevel == 3)
-    {
-        stone = Color{83, 57, 57, 255};
-    }
+    Color stone = LevelData::Get(currentLevel).stone;
 
     DrawRectangleRec(bounds, stone);
 
@@ -755,4 +754,102 @@ void Dungeon::Draw(float elapsedTime) const
     }
 
     DrawExit(elapsedTime);
+}
+
+
+// Level 3 - The Forsaken Prison
+void Dungeon::BuildLevelThree()
+{
+    spawnPosition = {640, 560};
+    exitBounds = {590, 130, 100, 30};
+
+    AddObstacle(260, 210, 40, 230, ObstacleType::WALL);
+    AddObstacle(300, 210, 180, 40, ObstacleType::WALL);
+
+    AddObstacle(500, 360, 40, 180, ObstacleType::WALL);
+
+    AddObstacle(740, 210, 40, 230, ObstacleType::WALL);
+    AddObstacle(780, 210, 180, 40, ObstacleType::WALL);
+
+    AddObstacle(980, 360, 40, 180, ObstacleType::WALL);
+
+    AddObstacle(130, 180, 44, 44, ObstacleType::CRATE);
+    AddObstacle(1100, 490, 44, 44, ObstacleType::CRATE);
+
+    AddObstacle(150, 480, 38, 44, ObstacleType::BARREL);
+    AddObstacle(1100, 190, 38, 44, ObstacleType::BARREL);
+}
+
+// Level 4 - The Venomous Caverns
+void Dungeon::BuildLevelFour()
+{
+    spawnPosition = {640, 560};
+    exitBounds = {590, 130, 100, 30};
+
+    AddObstacle(220, 230, 140, 55, ObstacleType::WALL);
+    AddObstacle(450, 340, 100, 60, ObstacleType::WALL);
+
+    AddObstacle(730, 230, 100, 60, ObstacleType::WALL);
+    AddObstacle(920, 420, 150, 55, ObstacleType::WALL);
+
+    AddObstacle(300, 470, 65, 65, ObstacleType::PILLAR);
+    AddObstacle(920, 190, 65, 65, ObstacleType::PILLAR);
+
+    AddObstacle(130, 360, 44, 44, ObstacleType::CRATE);
+    AddObstacle(1100, 300, 38, 44, ObstacleType::BARREL);
+}
+
+// Level 5 - The Frozen Catacombs
+void Dungeon::BuildLevelFive()
+{
+    spawnPosition = {640, 560};
+    exitBounds = {590, 130, 100, 30};
+
+    AddObstacle(250, 230, 180, 40, ObstacleType::WALL);
+    AddObstacle(850, 230, 180, 40, ObstacleType::WALL);
+
+    AddObstacle(250, 450, 180, 40, ObstacleType::WALL);
+    AddObstacle(850, 450, 180, 40, ObstacleType::WALL);
+
+    AddObstacle(480, 300, 60, 60, ObstacleType::PILLAR);
+    AddObstacle(740, 300, 60, 60, ObstacleType::PILLAR);
+
+    AddObstacle(140, 350, 44, 44, ObstacleType::CRATE);
+    AddObstacle(1090, 350, 44, 44, ObstacleType::CRATE);
+}
+
+// Level 6 - The Shadow Labyrinth
+void Dungeon::BuildLevelSix()
+{
+    spawnPosition = {140, 550};
+    exitBounds = {1090, 130, 100, 30};
+
+    AddObstacle(220, 130, 40, 310, ObstacleType::WALL);
+    AddObstacle(420, 310, 40, 320, ObstacleType::WALL);
+
+    AddObstacle(620, 130, 40, 280, ObstacleType::WALL);
+    AddObstacle(820, 310, 40, 320, ObstacleType::WALL);
+
+    AddObstacle(1020, 130, 40, 280, ObstacleType::WALL);
+
+    AddObstacle(320, 200, 48, 48, ObstacleType::PILLAR);
+    AddObstacle(720, 210, 48, 48, ObstacleType::PILLAR);
+
+    AddObstacle(1110, 530, 38, 44, ObstacleType::BARREL);
+}
+
+// Level 8 - The Fallen King's Throne
+void Dungeon::BuildLevelEight()
+{
+    spawnPosition = {640, 560};
+    exitBounds = {590, 130, 100, 30};
+
+    AddObstacle(260, 250, 60, 60, ObstacleType::PILLAR);
+    AddObstacle(960, 250, 60, 60, ObstacleType::PILLAR);
+
+    AddObstacle(260, 450, 60, 60, ObstacleType::PILLAR);
+    AddObstacle(960, 450, 60, 60, ObstacleType::PILLAR);
+
+    AddObstacle(430, 200, 70, 40, ObstacleType::WALL);
+    AddObstacle(780, 200, 70, 40, ObstacleType::WALL);
 }

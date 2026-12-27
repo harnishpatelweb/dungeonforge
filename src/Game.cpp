@@ -14,7 +14,7 @@ namespace
         Config::SCREEN_WIDTH / 2.0f;
 
     constexpr int MENU_COUNT = 4;
-    constexpr int PAUSE_COUNT = 3;
+    constexpr int PAUSE_COUNT = 5;
     constexpr int SETTINGS_COUNT = 3;
 
     const char* MENU_LABELS[MENU_COUNT] = {
@@ -27,7 +27,9 @@ namespace
     const char* PAUSE_LABELS[PAUSE_COUNT] = {
         "Resume Game",
         "Restart Level",
-        "Main Menu"
+        "New Adventure",
+        "Main Menu",
+        "Exit Game"
     };
 
     Rectangle MenuButton(int index)
@@ -43,9 +45,19 @@ namespace
     Rectangle PauseButton(int index)
     {
         return Rectangle{
-            CENTER_X - 160.0f,
-            300.0f + index * 65.0f,
-            320.0f,
+            CENTER_X - 180.0f,
+            255.0f + index * 65.0f,
+            360.0f,
+            52.0f
+        };
+    }
+
+    Rectangle ConfirmButton(int index)
+    {
+        return Rectangle{
+            385.0f + index * 265.0f,
+            480.0f,
+            245.0f,
             52.0f
         };
     }
@@ -248,6 +260,10 @@ void Game::Update(float deltaTime)
             UpdatePaused();
             break;
 
+        case GameState::CONFIRM_NEW_ADVENTURE:
+            UpdateNewAdventure();
+            break;
+
         case GameState::CONTROLS:
             if (IsKeyPressed(KEY_ESCAPE) ||
                 IsKeyPressed(KEY_ENTER) ||
@@ -426,8 +442,17 @@ void Game::ActivatePauseItem(int index)
             break;
 
         case 2:
+            selectedConfirmItem = 0;
+            state = GameState::CONFIRM_NEW_ADVENTURE;
+            break;
+
+        case 3:
             state = GameState::MAIN_MENU;
             selectedMenuItem = 0;
+            break;
+
+        case 4:
+            state = GameState::EXIT;
             break;
 
         default:
@@ -526,6 +551,11 @@ void Game::Render() const
         case GameState::PAUSED:
             RenderGameplay();
             RenderPaused();
+            break;
+
+        case GameState::CONFIRM_NEW_ADVENTURE:
+            RenderGameplay();
+            RenderNewAdventure();
             break;
 
         case GameState::CONTROLS:
@@ -659,27 +689,27 @@ void Game::RenderPaused() const
         0, 0,
         Config::SCREEN_WIDTH,
         Config::SCREEN_HEIGHT,
-        Fade(BLACK, 0.8f)
+        Fade(BLACK, 0.82f)
     );
 
     UI::DrawPanel(
-        Rectangle{390, 135, 500, 440},
+        Rectangle{365, 65, 550, 590},
         0.98f
     );
 
     Heading(
         "GAME PAUSED",
-        170, 44.0f
+        100, 44.0f
     );
 
     CenterText(
         "Even warriors need a moment of rest.",
-        235, 19,
+        165, 19,
         Theme::TEXT_SECONDARY
     );
 
     UI::DrawDecorativeLine(
-        CENTER_X, 275, 340
+        CENTER_X, 210, 380
     );
 
     for (int i = 0; i < PAUSE_COUNT; ++i)
@@ -693,7 +723,7 @@ void Game::RenderPaused() const
 
     CenterText(
         "ESC to Resume",
-        525, 18,
+        610, 18,
         Theme::TEXT_SECONDARY
     );
 }
@@ -853,5 +883,150 @@ void Game::RenderSettings() const
         BackButton(),
         "Back to Menu",
         selectedSettingsItem == 2
+    );
+}
+
+
+void Game::UpdateNewAdventure()
+{
+    if (IsKeyPressed(KEY_ESCAPE))
+    {
+        state = GameState::PAUSED;
+        return;
+    }
+
+    if (MouseMoved())
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            if (Hovered(ConfirmButton(i)))
+            {
+                selectedConfirmItem = i;
+            }
+        }
+    }
+
+    if (IsKeyPressed(KEY_LEFT) ||
+        IsKeyPressed(KEY_RIGHT) ||
+        IsKeyPressed(KEY_A) ||
+        IsKeyPressed(KEY_D) ||
+        IsKeyPressed(KEY_TAB))
+    {
+        selectedConfirmItem =
+            1 - selectedConfirmItem;
+    }
+
+    for (int i = 0; i < 2; ++i)
+    {
+        if (Clicked(ConfirmButton(i)))
+        {
+            ActivateConfirmItem(i);
+            return;
+        }
+    }
+
+    if (IsKeyPressed(KEY_ENTER))
+    {
+        ActivateConfirmItem(
+            selectedConfirmItem
+        );
+    }
+}
+
+void Game::ActivateConfirmItem(int index)
+{
+    if (index == 0)
+    {
+        state = GameState::PAUSED;
+        return;
+    }
+
+    if (index == 1)
+    {
+        gameplay.Reset();
+
+        LevelSelector::Reset();
+
+        selectedPauseItem = 0;
+        selectedConfirmItem = 0;
+
+        state = GameState::PLAYING;
+    }
+}
+
+void Game::RenderNewAdventure() const
+{
+    DrawRectangle(
+        0, 0,
+        Config::SCREEN_WIDTH,
+        Config::SCREEN_HEIGHT,
+        Fade(BLACK, 0.88f)
+    );
+
+    UI::DrawPanel(
+        Rectangle{330, 105, 620, 510},
+        0.98f
+    );
+
+    Heading(
+        "NEW ADVENTURE",
+        145, 42.0f
+    );
+
+    CenterText(
+        "Are you ready to begin again?",
+        205, 23,
+        Theme::TEXT_PRIMARY
+    );
+
+    UI::DrawDecorativeLine(
+        CENTER_X, 250, 470
+    );
+
+    CenterText(
+        "Your current adventure will end.",
+        275, 21,
+        Theme::TEXT_SECONDARY
+    );
+
+    DrawRectangleRec(
+        Rectangle{385, 320, 510, 135},
+        Fade(Theme::BACKGROUND, 0.8f)
+    );
+
+    CenterText(
+        "Return to Level 01",
+        335, 20,
+        Theme::GOLD_LIGHT
+    );
+
+    CenterText(
+        "Restore full health and reset gold",
+        370, 19,
+        Theme::TEXT_PRIMARY
+    );
+
+    CenterText(
+        "Unlocked chambers will be preserved",
+        410, 18,
+        Theme::SUCCESS
+    );
+
+    UI::Button(
+        ConfirmButton(0),
+        "Cancel",
+        selectedConfirmItem == 0
+    );
+
+    UI::Button(
+        ConfirmButton(1),
+        "Start Adventure",
+        selectedConfirmItem == 1
+    );
+
+    CenterText(
+        "Left / Right to Select | Enter to Confirm",
+        565, 16,
+        Theme::TEXT_SECONDARY
     );
 }

@@ -28,10 +28,13 @@ private:
     bool showFPS;
     bool animatedBackground;
 
+    int selectedConfirmItem = 0;
+
     void Update(float deltaTime);
     void UpdateMainMenu();
     void UpdatePaused();
     void UpdateSettings();
+    void UpdateNewAdventure();
 
     void Render() const;
 
@@ -40,8 +43,10 @@ private:
     void RenderPaused() const;
     void RenderControls() const;
     void RenderSettings() const;
+    void RenderNewAdventure() const;
 
     void ActivateMenuItem(int index);
     void ActivatePauseItem(int index);
     void ActivateSettingsItem(int index);
+    void ActivateConfirmItem(int index);
 };

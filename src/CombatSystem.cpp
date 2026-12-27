@@ -1,3 +1,4 @@
+#include "SpawnData.h"
 #include "CombatSystem.h"
 #include "Player.h"
 #include "Dungeon.h"
@@ -93,85 +94,24 @@ void CombatSystem::Reset(const Dungeon& dungeon)
 
     coins = 0;
 
-    switch (dungeon.GetLevel())
+    for (const EnemySpawn& spawn :
+         SpawnData::Enemies(dungeon.GetLevel()))
     {
-        case 1:
-            Spawn(
-                EnemyType::SLIME,
-                Vector2{190, 350},
-                dungeon
-            );
+        Spawn(
+            spawn.type,
+            spawn.position,
+            dungeon
+        );
+    }
 
-            Spawn(
-                EnemyType::SLIME,
-                Vector2{1090, 350},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::SKELETON,
-                Vector2{640, 220},
-                dungeon
-            );
-            break;
-
-        case 2:
-            Spawn(
-                EnemyType::SLIME,
-                Vector2{190, 300},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::SKELETON,
-                Vector2{410, 480},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::SKELETON,
-                Vector2{640, 240},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::WRAITH,
-                Vector2{1100, 300},
-                dungeon
-            );
-            break;
-
-        case 3:
-            Spawn(
-                EnemyType::SKELETON,
-                Vector2{200, 350},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::SKELETON,
-                Vector2{1080, 350},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::WRAITH,
-                Vector2{520, 250},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::WRAITH,
-                Vector2{760, 250},
-                dungeon
-            );
-
-            Spawn(
-                EnemyType::WRAITH,
-                Vector2{640, 190},
-                dungeon
-            );
-            break;
+    if (enemies.size() !=
+        SpawnData::Enemies(dungeon.GetLevel()).size())
+    {
+        TraceLog(
+            LOG_WARNING,
+            "Level %d: Some enemy spawns were blocked",
+            dungeon.GetLevel()
+        );
     }
 }
 

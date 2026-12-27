@@ -1,3 +1,4 @@
+#include "LevelData.h"
 #include "LevelSelector.h"
 #include "FontManager.h"
 #include "Theme.h"
@@ -11,37 +12,7 @@ namespace
 
     const char* LevelName(int level)
     {
-        switch (level)
-        {
-            case 1:
-                return "The Forgotten Dungeon";
-
-            case 2:
-                return "The Hollow Crypt";
-
-            case 3:
-                return Config::TOTAL_LEVELS == 3
-                    ? "The Infernal Sanctum"
-                    : "The Forsaken Prison";
-
-            case 4:
-                return "The Venomous Caverns";
-
-            case 5:
-                return "The Frozen Catacombs";
-
-            case 6:
-                return "The Shadow Labyrinth";
-
-            case 7:
-                return "The Infernal Sanctum";
-
-            case 8:
-                return "The Fallen King's Throne";
-
-            default:
-                return "Unknown Chamber";
-        }
+        return LevelData::Get(level).name;
     }
 
     Rectangle SelectorButton()
@@ -63,9 +34,9 @@ namespace
 
         return Rectangle{
             240.0f + column * 410.0f,
-            185.0f + row * 98.0f,
+            180.0f + row * 94.0f,
             390.0f,
-            86.0f
+            84.0f
         };
     }
 
@@ -295,6 +266,20 @@ namespace LevelSelector
                 completed && !active
                     ? Theme::SUCCESS
                     : titleColor
+            );
+
+            const char* difficulty =
+                LevelData::Get(level).difficulty;
+
+            FontManager::Draw(
+                difficulty,
+                bounds.x + bounds.width - 15 -
+                    FontManager::Measure(difficulty, 14),
+                bounds.y + 59,
+                14,
+                unlocked
+                    ? Theme::GOLD_LIGHT
+                    : Theme::TEXT_MUTED
             );
 
             if (!unlocked)

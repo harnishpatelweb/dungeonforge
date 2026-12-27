@@ -4,6 +4,7 @@
 #include "Dungeon.h"
 #include "CombatSystem.h"
 #include "ItemSystem.h"
+#include "HazardSystem.h"
 #include "ProgressManager.h"
 #include "AdventureState.h"
 #include "raylib.h"
@@ -32,6 +33,7 @@ private:
     Dungeon dungeon;
     CombatSystem combat;
     ItemSystem items;
+    HazardSystem hazards;
 
     ProgressManager progress;
     AdventureState adventure;

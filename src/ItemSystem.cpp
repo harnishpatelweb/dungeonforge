@@ -1,3 +1,4 @@
+#include "SpawnData.h"
 #include "InputManager.h"
 #include "ItemSystem.h"
 #include "Player.h"
@@ -71,153 +72,25 @@ void ItemSystem::Reset(
     notification.clear();
     notificationTimer = 0.0f;
 
-    switch (dungeon.GetLevel())
+    for (const ItemSpawn& spawn :
+         SpawnData::Items(dungeon.GetLevel()))
     {
-        case 1:
-            Spawn(
-                ItemType::HEALTH_POTION,
-                Vector2{180, 420},
-                Config::POTION_HEAL_AMOUNT,
-                dungeon
-            );
+        Spawn(
+            spawn.type,
+            spawn.position,
+            spawn.value,
+            dungeon
+        );
+    }
 
-            Spawn(
-                ItemType::HEALTH_POTION,
-                Vector2{1100, 420},
-                Config::POTION_HEAL_AMOUNT,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{350, 350},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{930, 350},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{640, 350},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::TREASURE_CHEST,
-                Vector2{640, 210},
-                Config::CHEST_COIN_REWARD,
-                dungeon
-            );
-            break;
-
-        case 2:
-            Spawn(
-                ItemType::HEALTH_POTION,
-                Vector2{400, 380},
-                Config::POTION_HEAL_AMOUNT,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::HEALTH_POTION,
-                Vector2{850, 530},
-                Config::POTION_HEAL_AMOUNT,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{190, 260},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{400, 550},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{640, 350},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{1100, 400},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::TREASURE_CHEST,
-                Vector2{1140, 230},
-                Config::CHEST_COIN_REWARD,
-                dungeon
-            );
-            break;
-
-        case 3:
-            Spawn(
-                ItemType::HEALTH_POTION,
-                Vector2{200, 390},
-                Config::POTION_HEAL_AMOUNT,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::HEALTH_POTION,
-                Vector2{1080, 390},
-                Config::POTION_HEAL_AMOUNT,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::HEALTH_POTION,
-                Vector2{640, 470},
-                Config::POTION_HEAL_AMOUNT,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{460, 350},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{820, 350},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::COIN,
-                Vector2{640, 300},
-                Config::COIN_PICKUP_VALUE,
-                dungeon
-            );
-
-            Spawn(
-                ItemType::TREASURE_CHEST,
-                Vector2{640, 220},
-                Config::CHEST_COIN_REWARD,
-                dungeon
-            );
-            break;
+    if (items.size() !=
+        SpawnData::Items(dungeon.GetLevel()).size())
+    {
+        TraceLog(
+            LOG_WARNING,
+            "Level %d: Some item spawns were blocked",
+            dungeon.GetLevel()
+        );
     }
 }
 

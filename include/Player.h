@@ -25,6 +25,7 @@ public:
     void TakeDamage(int amount);
     void Heal(int amount);
     void SetHealth(int amount);
+    void SetOnIce(bool enabled);
 
     Vector2 GetPosition() const;
     Rectangle GetBounds() const;
@@ -41,6 +42,8 @@ public:
 
 private:
     Vector2 position;
+    Vector2 iceVelocity{0.0f, 0.0f};
+    bool onIce = false;
     Direction direction;
 
     float speed;

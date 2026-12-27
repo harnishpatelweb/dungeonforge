@@ -60,6 +60,15 @@ bool ProgressManager::Load()
         return false;
     }
 
+    // Migrate a completed legacy three-level campaign.
+    if (Config::TOTAL_LEVELS == 8 &&
+        unlocked == 3 &&
+        completed == 3)
+    {
+        unlocked = 3;
+        completed = 2;
+    }
+
     if (completed < 0 ||
         completed > Config::TOTAL_LEVELS ||
         unlocked < 1 ||

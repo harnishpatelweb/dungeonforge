@@ -1,4 +1,3 @@
-
 #pragma once
 
 enum class GameState
@@ -10,5 +9,6 @@ enum class GameState
     SETTINGS,
     GAME_OVER,
     VICTORY,
+    CONFIRM_NEW_ADVENTURE,
     EXIT
 };

@@ -54,6 +54,11 @@ private:
     void BuildLevelOne();
     void BuildLevelTwo();
     void BuildLevelThree();
+    void BuildLevelFour();
+    void BuildLevelFive();
+    void BuildLevelSix();
+    void BuildLevelSeven();
+    void BuildLevelEight();
 
     void AddObstacle(
         float x,
