@@ -1,4 +1,3 @@
-
 #pragma once
 
 namespace Config
@@ -8,7 +7,7 @@ namespace Config
     inline constexpr int TARGET_FPS = 60;
 
     inline constexpr const char* WINDOW_TITLE = "DungeonForge";
-    inline constexpr const char* VERSION = "0.3.0";
+    inline constexpr const char* VERSION = "0.4.0";
 
     inline constexpr float PLAYER_SPEED = 220.0f;
     inline constexpr int PLAYER_MAX_HEALTH = 100;

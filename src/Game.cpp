@@ -76,8 +76,7 @@ namespace
     bool Hovered(Rectangle bounds)
     {
         return CheckCollisionPointRec(
-            GetMousePosition(),
-            bounds
+            GetMousePosition(), bounds
         );
     }
 
@@ -102,11 +101,7 @@ namespace
         Color color)
     {
         UI::DrawCenteredText(
-            text,
-            CENTER_X,
-            y,
-            size,
-            color
+            text, CENTER_X, y, size, color
         );
     }
 
@@ -160,6 +155,7 @@ namespace
 
 Game::Game()
     : state(GameState::MAIN_MENU),
+      gameplay(),
       elapsedTime(0.0f),
       backgroundTime(0.0f),
       selectedMenuItem(0),
@@ -228,6 +224,15 @@ void Game::Update(float deltaTime)
                 selectedPauseItem = 0;
                 state = GameState::PAUSED;
             }
+            else
+            {
+                gameplay.Update(deltaTime);
+
+                if (!gameplay.IsPlayerAlive())
+                {
+                    state = GameState::GAME_OVER;
+                }
+            }
             break;
 
         case GameState::PAUSED:
@@ -245,6 +250,20 @@ void Game::Update(float deltaTime)
 
         case GameState::SETTINGS:
             UpdateSettings();
+            break;
+
+        case GameState::GAME_OVER:
+            if (IsKeyPressed(KEY_ENTER))
+            {
+                gameplay.Reset();
+                state = GameState::PLAYING;
+            }
+            else if (IsKeyPressed(KEY_ESCAPE) ||
+                     IsKeyPressed(KEY_M))
+            {
+                selectedMenuItem = 0;
+                state = GameState::MAIN_MENU;
+            }
             break;
 
         default:
@@ -305,6 +324,7 @@ void Game::ActivateMenuItem(int index)
     switch (index)
     {
         case 0:
+            gameplay.Reset();
             state = GameState::PLAYING;
             break;
 
@@ -392,8 +412,7 @@ void Game::ActivatePauseItem(int index)
             break;
 
         case 1:
-            // Level reset will be implemented
-            // with the gameplay systems.
+            gameplay.Reset();
             state = GameState::PLAYING;
             break;
 
@@ -508,13 +527,49 @@ void Game::Render() const
             RenderSettings();
             break;
 
+        case GameState::GAME_OVER:
+            RenderGameplay();
+
+            DrawRectangle(
+                0, 0,
+                Config::SCREEN_WIDTH,
+                Config::SCREEN_HEIGHT,
+                Fade(BLACK, 0.85f)
+            );
+
+            UI::DrawPanel(
+                Rectangle{340, 180, 600, 360},
+                0.98f
+            );
+
+            Heading("GAME OVER", 230, 58.0f);
+
+            CenterText(
+                "Your journey has ended.",
+                320, 24,
+                Theme::TEXT_PRIMARY
+            );
+
+            CenterText(
+                "Enter - Try Again",
+                410, 22,
+                Theme::GOLD_LIGHT
+            );
+
+            CenterText(
+                "Esc - Main Menu",
+                455, 20,
+                Theme::TEXT_SECONDARY
+            );
+            break;
+
         default:
             break;
     }
 
     if (showFPS)
     {
-        DrawFPS(Config::SCREEN_WIDTH - 115, 45);
+        DrawFPS(Config::SCREEN_WIDTH - 115, 5);
     }
 
     EndDrawing();
@@ -528,28 +583,23 @@ void Game::RenderMainMenu() const
 
     CenterText(
         "A  D A R K  F A N T A S Y  A D V E N T U R E",
-        95,
-        17,
+        95, 17,
         Theme::TEXT_SECONDARY
     );
 
     Heading(
         "DUNGEONFORGE",
-        132,
-        76.0f
+        132, 76.0f
     );
 
     CenterText(
         "DESCEND INTO THE UNKNOWN",
-        230,
-        20,
+        230, 20,
         Theme::GOLD_LIGHT
     );
 
     UI::DrawDecorativeLine(
-        CENTER_X,
-        270,
-        380
+        CENTER_X, 270, 380
     );
 
     for (int i = 0; i < MENU_COUNT; ++i)
@@ -563,23 +613,19 @@ void Game::RenderMainMenu() const
 
     CenterText(
         "Explore. Survive. Conquer.",
-        595,
-        22,
+        595, 22,
         Theme::TEXT_SECONDARY
     );
 
     CenterText(
         "W / S or Arrow Keys to Navigate  |  Enter to Select",
-        650,
-        16,
+        650, 16,
         Theme::TEXT_SECONDARY
     );
 
     FontManager::Draw(
         TextFormat("VERSION %s", Config::VERSION),
-        45,
-        665,
-        14,
+        45, 665, 14,
         Theme::TEXT_SECONDARY
     );
 
@@ -588,92 +634,14 @@ void Game::RenderMainMenu() const
     FontManager::Draw(
         footer,
         1235 - FontManager::Measure(footer, 14),
-        665,
-        14,
+        665, 14,
         Theme::TEXT_SECONDARY
     );
 }
 
 void Game::RenderGameplay() const
 {
-    DrawRectangleGradientV(
-        0, 0,
-        Config::SCREEN_WIDTH,
-        Config::SCREEN_HEIGHT,
-        Theme::SURFACE,
-        Theme::BACKGROUND
-    );
-
-    DrawRectangle(
-        0, 0,
-        Config::SCREEN_WIDTH, 82,
-        Theme::PANEL
-    );
-
-    DrawRectangle(
-        0, 80,
-        Config::SCREEN_WIDTH, 2,
-        Theme::GOLD_DARK
-    );
-
-    DrawTextEx(
-        FontManager::Title(),
-        "DUNGEONFORGE",
-        Vector2{30, 24},
-        26,
-        1.0f,
-        Theme::ACCENT_GOLD
-    );
-
-    FontManager::Draw(
-        "LEVEL 01",
-        1090, 30, 22,
-        Theme::GOLD_LIGHT
-    );
-
-    Rectangle arena = {
-        40, 110, 1200, 540
-    };
-
-    DrawRectangleRec(arena, Theme::FLOOR);
-
-    DrawRectangleLinesEx(
-        arena,
-        3.0f,
-        Theme::STONE
-    );
-
-    Heading(
-        "THE FORGOTTEN DUNGEON",
-        275,
-        42.0f
-    );
-
-    UI::DrawDecorativeLine(
-        CENTER_X,
-        345,
-        320
-    );
-
-    CenterText(
-        "Your adventure begins here.",
-        370,
-        24,
-        Theme::TEXT_PRIMARY
-    );
-
-    CenterText(
-        "Gameplay systems coming in the next phase.",
-        410,
-        18,
-        Theme::TEXT_SECONDARY
-    );
-
-    FontManager::Draw(
-        "ESC - Pause",
-        40, 675, 18,
-        Theme::TEXT_SECONDARY
-    );
+    gameplay.Draw();
 }
 
 void Game::RenderPaused() const
@@ -692,21 +660,17 @@ void Game::RenderPaused() const
 
     Heading(
         "GAME PAUSED",
-        170,
-        44.0f
+        170, 44.0f
     );
 
     CenterText(
         "Even warriors need a moment of rest.",
-        235,
-        19,
+        235, 19,
         Theme::TEXT_SECONDARY
     );
 
     UI::DrawDecorativeLine(
-        CENTER_X,
-        275,
-        340
+        CENTER_X, 275, 340
     );
 
     for (int i = 0; i < PAUSE_COUNT; ++i)
@@ -720,8 +684,7 @@ void Game::RenderPaused() const
 
     CenterText(
         "ESC to Resume",
-        525,
-        18,
+        525, 18,
         Theme::TEXT_SECONDARY
     );
 }
@@ -739,27 +702,23 @@ void Game::RenderControls() const
 
     Heading(
         "CONTROLS",
-        100,
-        52.0f
+        100, 52.0f
     );
 
     CenterText(
         "Master the art of survival",
-        170,
-        20,
+        170, 20,
         Theme::TEXT_SECONDARY
     );
 
     UI::DrawDecorativeLine(
-        CENTER_X,
-        210,
-        450
+        CENTER_X, 210, 450
     );
 
     const char* actions[] = {
         "Move",
         "Attack",
-        "Interact",
+        "Interact (Coming Soon)",
         "Pause / Resume",
         "Toggle FPS",
         "Menu Navigation"
@@ -785,9 +744,7 @@ void Game::RenderControls() const
 
         FontManager::Draw(
             actions[i],
-            365,
-            y + 10,
-            21,
+            365, y + 10, 21,
             Theme::TEXT_PRIMARY
         );
 
@@ -797,8 +754,7 @@ void Game::RenderControls() const
         FontManager::Draw(
             keys[i],
             915 - width,
-            y + 11,
-            20,
+            y + 11, 20,
             Theme::GOLD_LIGHT
         );
     }
@@ -823,21 +779,17 @@ void Game::RenderSettings() const
 
     Heading(
         "SETTINGS",
-        100,
-        52.0f
+        100, 52.0f
     );
 
     CenterText(
         "Customize your experience",
-        170,
-        20,
+        170, 20,
         Theme::TEXT_SECONDARY
     );
 
     UI::DrawDecorativeLine(
-        CENTER_X,
-        210,
-        450
+        CENTER_X, 210, 450
     );
 
     FontManager::Draw(
@@ -884,8 +836,7 @@ void Game::RenderSettings() const
 
     CenterText(
         "Audio settings will be added with the sound system.",
-        545,
-        17,
+        545, 17,
         Theme::TEXT_SECONDARY
     );
 

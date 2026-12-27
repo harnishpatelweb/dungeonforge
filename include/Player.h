@@ -1,0 +1,61 @@
+#pragma once
+
+#include "raylib.h"
+
+enum class Direction
+{
+    DOWN,
+    UP,
+    LEFT,
+    RIGHT
+};
+
+class Player
+{
+public:
+    Player();
+
+    void Reset(Vector2 spawnPosition);
+    void Update(float deltaTime, Rectangle arena);
+    void Draw() const;
+
+    void TakeDamage(int amount);
+    void Heal(int amount);
+
+    Vector2 GetPosition() const;
+    Rectangle GetBounds() const;
+    Rectangle GetAttackBounds() const;
+
+    int GetHealth() const;
+    int GetMaxHealth() const;
+
+    bool IsAlive() const;
+    bool IsAttacking() const;
+
+private:
+    Vector2 position;
+    Direction direction;
+
+    float speed;
+    float animationTime;
+    float attackTimer;
+    float attackCooldown;
+    float damageFlashTimer;
+
+    int health;
+    int maxHealth;
+
+    bool moving;
+
+    void UpdateMovement(
+        float deltaTime,
+        Rectangle arena
+    );
+
+    void UpdateAttack(float deltaTime);
+
+    void DrawShadow() const;
+    void DrawCharacter() const;
+    void DrawSword() const;
+    void DrawAttackEffect() const;
+};

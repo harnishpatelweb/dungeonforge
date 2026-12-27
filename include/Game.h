@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameState.h"
+#include "Gameplay.h"
 
 class Game
 {
@@ -15,6 +16,8 @@ public:
 
 private:
     GameState state;
+    Gameplay gameplay;
+
     float elapsedTime;
     float backgroundTime;
 
