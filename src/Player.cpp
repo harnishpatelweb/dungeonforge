@@ -1,3 +1,4 @@
+#include "InputManager.h"
 #include "Player.h"
 #include "Dungeon.h"
 #include "Config.h"
@@ -95,19 +96,7 @@ void Player::UpdateMovement(
     float deltaTime,
     const Dungeon& dungeon)
 {
-    Vector2 movement{0, 0};
-
-    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))
-        movement.y -= 1;
-
-    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))
-        movement.y += 1;
-
-    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))
-        movement.x -= 1;
-
-    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))
-        movement.x += 1;
+    Vector2 movement = InputManager::Movement();
 
     float length = std::sqrt(
         movement.x * movement.x +
@@ -186,7 +175,7 @@ void Player::UpdateAttack(float deltaTime)
         0.0f, attackCooldown - deltaTime
     );
 
-    if (IsKeyPressed(KEY_SPACE) &&
+    if (InputManager::AttackPressed() &&
         attackCooldown <= 0)
     {
         attackTimer = ATTACK_DURATION;
@@ -572,4 +561,10 @@ void Player::Draw() const
         DrawCharacter();
         DrawSword();
     }
+}
+
+
+void Player::SetHealth(int amount)
+{
+    health = std::clamp(amount, 0, maxHealth);
 }

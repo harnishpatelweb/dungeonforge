@@ -3,6 +3,8 @@
 #include "Theme.h"
 #include "FontManager.h"
 #include "LevelSelector.h"
+#include "InputManager.h"
+#include "UI.h"
 
 #include <algorithm>
 #include <cmath>
@@ -67,30 +69,159 @@ namespace
             255
         };
     }
+
+    Rectangle ContinueButton()
+    {
+        return Rectangle{475, 490, 330, 52};
+    }
 }
 
 Gameplay::Gameplay()
-    : elapsedTime(0.0f)
+    : elapsedTime(0.0f),
+      levelComplete(false),
+      saveSuccessful(true)
 {
     Reset();
 }
 
 void Gameplay::Reset()
 {
-    LoadLevel(1);
+    adventure.Reset();
+
+    EnterLevel(
+        1,
+        Config::PLAYER_MAX_HEALTH,
+        0
+    );
 }
 
 void Gameplay::LoadLevel(int level)
 {
-    dungeon.LoadLevel(level);
+    if (!progress.IsUnlocked(level))
+        return;
+
+    // Selecting a chamber starts a fresh run.
+    EnterLevel(
+        level,
+        Config::PLAYER_MAX_HEALTH,
+        0
+    );
+}
+
+void Gameplay::EnterLevel(
+    int level,
+    int health,
+    int gold)
+{
+    if (!progress.IsUnlocked(level))
+        return;
+
+    adventure.EnterLevel(
+        level,
+        health,
+        gold
+    );
+
+    InitializeLevel();
+}
+
+void Gameplay::InitializeLevel()
+{
+    dungeon.LoadLevel(adventure.GetLevel());
 
     elapsedTime = 0.0f;
+    levelComplete = false;
+    saveSuccessful = true;
 
     player.Reset(
         dungeon.GetSpawnPosition()
     );
 
+    player.SetHealth(
+        adventure.GetStartingHealth()
+    );
+
     combat.Reset(dungeon);
+    items.Reset(dungeon);
+
+    LevelSelector::Reset();
+}
+
+void Gameplay::RestartLevel()
+{
+    InitializeLevel();
+}
+
+void Gameplay::AdvanceLevel()
+{
+    if (!levelComplete)
+        return;
+
+    int nextLevel = dungeon.GetLevel() + 1;
+
+    if (nextLevel > Config::TOTAL_LEVELS)
+    {
+        Reset();
+        return;
+    }
+
+    if (!progress.IsUnlocked(nextLevel))
+        return;
+
+    int health = player.GetHealth();
+    int gold = GetTotalCoins();
+
+    EnterLevel(
+        nextLevel,
+        health,
+        gold
+    );
+}
+
+int Gameplay::GetCurrentLevel() const
+{
+    return dungeon.GetLevel();
+}
+
+int Gameplay::GetTotalCoins() const
+{
+    return adventure.CalculateTotalGold(
+        combat.GetCoins(),
+        items.GetCoins()
+    );
+}
+
+int Gameplay::GetLevelCoins() const
+{
+    return combat.GetCoins() +
+           items.GetCoins();
+}
+
+bool Gameplay::IsPlayerAlive() const
+{
+    return player.IsAlive();
+}
+
+bool Gameplay::IsLevelComplete() const
+{
+    return levelComplete;
+}
+
+bool Gameplay::IsNearExit() const
+{
+    Rectangle exit = dungeon.GetExitBounds();
+
+    Rectangle entryZone{
+        exit.x + 10,
+        exit.y,
+        exit.width - 20,
+        exit.height + 20
+    };
+
+    return CheckCollisionPointRec(
+        player.GetPosition(),
+        entryZone
+    );
 }
 
 void Gameplay::Update(float deltaTime)
@@ -99,13 +230,53 @@ void Gameplay::Update(float deltaTime)
         deltaTime, 0.0f, 0.05f
     );
 
+    if (levelComplete)
+    {
+        bool clicked =
+            CheckCollisionPointRec(
+                GetMousePosition(),
+                ContinueButton()
+            ) &&
+            IsMouseButtonPressed(
+                MOUSE_BUTTON_LEFT
+            );
+
+        if (clicked || IsKeyPressed(KEY_ENTER))
+        {
+            if (!saveSuccessful)
+            {
+                saveSuccessful = progress.Save();
+
+                if (!saveSuccessful)
+                    return;
+            }
+
+            AdvanceLevel();
+        }
+
+        return;
+    }
+
+    bool selectorWasOpen =
+        LevelSelector::IsOpen();
+
     int selectedLevel = LevelSelector::Update(
-        dungeon.GetLevel()
+        dungeon.GetLevel(),
+        progress.GetHighestUnlocked(),
+        progress.GetHighestCompleted()
     );
 
-    if (selectedLevel != dungeon.GetLevel())
+    if (selectedLevel != dungeon.GetLevel() &&
+        progress.IsUnlocked(selectedLevel))
     {
         LoadLevel(selectedLevel);
+        return;
+    }
+
+    // Freeze gameplay while selecting chambers.
+    if (selectorWasOpen ||
+        LevelSelector::IsOpen())
+    {
         return;
     }
 
@@ -118,17 +289,40 @@ void Gameplay::Update(float deltaTime)
         player,
         dungeon
     );
-}
 
-bool Gameplay::IsPlayerAlive() const
-{
-    return player.IsAlive();
+    if (!player.IsAlive())
+        return;
+
+    bool enemiesDefeated =
+        combat.GetRemainingEnemies() == 0;
+
+    items.Update(
+        deltaTime,
+        player,
+        dungeon,
+        enemiesDefeated
+    );
+
+    dungeon.SetExitUnlocked(
+        enemiesDefeated && items.HasKey()
+    );
+
+    // Enter the unlocked doorway automatically.
+    if (dungeon.IsExitUnlocked() &&
+        IsNearExit())
+    {
+        levelComplete = true;
+
+        saveSuccessful =
+            progress.CompleteLevel(
+                dungeon.GetLevel()
+            );
+    }
 }
 
 void Gameplay::DrawDungeon() const
 {
     Rectangle arena = dungeon.GetArena();
-
     int level = dungeon.GetLevel();
 
     DrawRectangleGradientV(
@@ -272,33 +466,28 @@ void Gameplay::DrawDungeon() const
     );
 
     DrawRectangleLinesEx(
-        outerWall,
-        2.0f,
+        outerWall, 2.0f,
         Theme::GOLD_DARK
     );
 
     DrawRectangleGradientV(
         60, 130, 1160, 85,
-        Fade(BLACK, 0.5f),
-        BLANK
+        Fade(BLACK, 0.5f), BLANK
     );
 
     DrawRectangleGradientV(
         60, 545, 1160, 85,
-        BLANK,
-        Fade(BLACK, 0.45f)
+        BLANK, Fade(BLACK, 0.45f)
     );
 
     DrawRectangleGradientH(
         60, 130, 100, 500,
-        Fade(BLACK, 0.45f),
-        BLANK
+        Fade(BLACK, 0.45f), BLANK
     );
 
     DrawRectangleGradientH(
         1120, 130, 100, 500,
-        BLANK,
-        Fade(BLACK, 0.45f)
+        BLANK, Fade(BLACK, 0.45f)
     );
 
     dungeon.Draw(elapsedTime);
@@ -385,7 +574,6 @@ void Gameplay::DrawHUD() const
         Theme::ACCENT_GOLD
     );
 
-    // Player health bar.
     Rectangle healthBar{30, 45, 260, 25};
 
     float healthRatio =
@@ -427,7 +615,6 @@ void Gameplay::DrawHUD() const
         Theme::TEXT_PRIMARY
     );
 
-    // Dungeon title and current level.
     FontManager::DrawCentered(
         dungeon.GetName(),
         640, 12, 30,
@@ -445,7 +632,6 @@ void Gameplay::DrawHUD() const
         Theme::TEXT_SECONDARY
     );
 
-    // Live enemy counter.
     int remaining = combat.GetRemainingEnemies();
     int total = combat.GetTotalEnemies();
 
@@ -455,52 +641,71 @@ void Gameplay::DrawHUD() const
             remaining,
             total
         ),
-        910, 16, 18,
+        910, 12, 18,
         remaining == 0
             ? Theme::SUCCESS
             : Theme::TEXT_PRIMARY
     );
 
     FontManager::Draw(
+        items.HasKey()
+            ? "Key: Acquired"
+            : "Key: Missing",
+        910, 36, 16,
+        items.HasKey()
+            ? Theme::GOLD_LIGHT
+            : Theme::TEXT_SECONDARY
+    );
+
+    FontManager::Draw(
         dungeon.IsExitUnlocked()
             ? "EXIT OPEN"
             : "EXIT LOCKED",
-        910, 49, 16,
+        910, 60, 14,
         dungeon.IsExitUnlocked()
             ? Theme::SUCCESS
             : Theme::GOLD_LIGHT
     );
 
-    // Functional coin display.
     DrawCircleV(
         Vector2{1110, 29},
-        12,
-        Theme::GOLD_DARK
+        12, Theme::GOLD_DARK
     );
 
     DrawCircleV(
         Vector2{1110, 29},
-        9,
-        Theme::ACCENT_GOLD
+        9, Theme::ACCENT_GOLD
     );
 
     FontManager::Draw(
-        TextFormat("%03d", combat.GetCoins()),
+        TextFormat("%03d", GetTotalCoins()),
         1132, 16, 25,
         Theme::GOLD_LIGHT
     );
 
     FontManager::Draw(
-        "Coins",
+        "Gold",
         1132, 48, 16,
         Theme::TEXT_SECONDARY
     );
 
-    // Current combat objective.
-    const char* objective =
-        dungeon.IsExitUnlocked()
-        ? "DUNGEON CLEARED - All enemies defeated"
-        : "Defeat all enemies to unlock the exit";
+    const char* objective;
+
+    if (remaining > 0)
+    {
+        objective =
+            "Defeat all enemies to reveal the dungeon key";
+    }
+    else if (!items.HasKey())
+    {
+        objective =
+            "Find and collect the golden dungeon key";
+    }
+    else
+    {
+        objective =
+            "Exit unlocked - Walk through the open doorway";
+    }
 
     FontManager::DrawCentered(
         objective,
@@ -511,28 +716,160 @@ void Gameplay::DrawHUD() const
     );
 }
 
+void Gameplay::DrawExitPrompt() const
+{
+    if (!player.IsAlive() ||
+        !dungeon.IsExitUnlocked())
+    {
+        return;
+    }
+
+    Rectangle exit = dungeon.GetExitBounds();
+
+    float centerX =
+        exit.x + exit.width / 2.0f;
+
+    float pulse =
+        0.75f +
+        std::sin(elapsedTime * 4.0f) * 0.25f;
+
+    float y = exit.y + 72 +
+        std::sin(elapsedTime * 3.0f) * 4;
+
+    DrawTriangle(
+        Vector2{centerX, y - 12},
+        Vector2{centerX - 9, y + 3},
+        Vector2{centerX + 9, y + 3},
+        Fade(Theme::GOLD_LIGHT, pulse)
+    );
+}
+
 void Gameplay::DrawFooter() const
 {
     FontManager::Draw(
-        "WASD / Arrows - Move",
+        "WASD - Move",
         40, 675, 17,
         Theme::TEXT_SECONDARY
     );
 
     FontManager::Draw(
         "Space - Attack",
-        275, 675, 17,
+        190, 675, 17,
+        Theme::TEXT_SECONDARY
+    );
+
+    FontManager::Draw(
+        "E - Interact",
+        365, 675, 17,
         Theme::TEXT_SECONDARY
     );
 
     FontManager::Draw(
         "Esc - Pause",
-        450, 675, 17,
+        495, 675, 17,
         Theme::TEXT_SECONDARY
     );
 
     LevelSelector::Draw(
-        dungeon.GetLevel()
+        dungeon.GetLevel(),
+        progress.GetHighestUnlocked(),
+        progress.GetHighestCompleted()
+    );
+}
+
+void Gameplay::DrawCompletionOverlay() const
+{
+    DrawRectangle(
+        0, 0,
+        Config::SCREEN_WIDTH,
+        Config::SCREEN_HEIGHT,
+        Fade(BLACK, 0.85f)
+    );
+
+    UI::DrawPanel(
+        Rectangle{340, 105, 600, 490},
+        0.98f
+    );
+
+    UI::DrawHeading(
+        "LEVEL COMPLETE",
+        640, 145, 44,
+        Theme::ACCENT_GOLD
+    );
+
+    FontManager::DrawCentered(
+        dungeon.GetName(),
+        640, 210, 23,
+        Theme::TEXT_PRIMARY
+    );
+
+    UI::DrawDecorativeLine(
+        640, 255, 440
+    );
+
+    FontManager::DrawCentered(
+        TextFormat(
+            "Enemies defeated: %d / %d",
+            combat.GetTotalEnemies(),
+            combat.GetTotalEnemies()
+        ),
+        640, 280, 23,
+        Theme::TEXT_PRIMARY
+    );
+
+    FontManager::DrawCentered(
+        TextFormat(
+            "Gold earned: %d",
+            GetLevelCoins()
+        ),
+        640, 320, 23,
+        Theme::GOLD_LIGHT
+    );
+
+    FontManager::DrawCentered(
+        TextFormat(
+            "Health remaining: %d / %d",
+            player.GetHealth(),
+            player.GetMaxHealth()
+        ),
+        640, 360, 23,
+        Theme::SUCCESS
+    );
+
+    FontManager::DrawCentered(
+        TextFormat(
+            "Treasure chests opened: %d",
+            items.GetChestsOpened()
+        ),
+        640, 400, 21,
+        Theme::TEXT_SECONDARY
+    );
+
+    FontManager::DrawCentered(
+        TextFormat(
+            "Potions collected: %d",
+            items.GetPotionsCollected()
+        ),
+        640, 435, 21,
+        Theme::TEXT_SECONDARY
+    );
+
+    UI::Button(
+        ContinueButton(),
+        dungeon.GetLevel() < Config::TOTAL_LEVELS
+            ? "Next Level"
+            : "Play Again",
+        true
+    );
+
+    FontManager::DrawCentered(
+        saveSuccessful
+            ? "Progress saved | Click or press Enter"
+            : "Save failed - Click or press Enter to retry",
+        640, 560, 16,
+        saveSuccessful
+            ? Theme::TEXT_SECONDARY
+            : Theme::DANGER
     );
 }
 
@@ -540,10 +877,23 @@ void Gameplay::Draw() const
 {
     DrawDungeon();
 
-    player.Draw();
+    items.Draw();
 
+    player.Draw();
     combat.Draw();
+
+    items.DrawInteractionPrompt(
+        player,
+        dungeon
+    );
+
+    DrawExitPrompt();
 
     DrawHUD();
     DrawFooter();
+
+    if (levelComplete)
+    {
+        DrawCompletionOverlay();
+    }
 }

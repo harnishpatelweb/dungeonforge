@@ -24,6 +24,7 @@ public:
 
     void TakeDamage(int amount);
     void Heal(int amount);
+    void SetHealth(int amount);
 
     Vector2 GetPosition() const;
     Rectangle GetBounds() const;

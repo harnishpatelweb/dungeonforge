@@ -589,86 +589,157 @@ void Dungeon::DrawObstacle(
 
 void Dungeon::DrawExit(float elapsedTime) const
 {
+    float x = exitBounds.x;
+    float y = exitBounds.y;
+    float w = exitBounds.width;
+
     Vector2 center{
-        exitBounds.x + exitBounds.width / 2,
-        exitBounds.y + exitBounds.height / 2
+        x + w / 2.0f,
+        y + 15
     };
 
-    Color doorColor = exitUnlocked
-        ? Color{42, 83, 59, 255}
-        : Color{86, 55, 31, 255};
+    Color stone{76, 78, 88, 255};
+    Color darkStone{34, 36, 44, 255};
+
+    // Stone doorway frame.
+    DrawRectangleRec(
+        Rectangle{x - 10, y - 18, w + 20, 58},
+        darkStone
+    );
+
+    DrawRectangleRec(
+        Rectangle{x - 10, y - 18, 12, 58},
+        stone
+    );
+
+    DrawRectangleRec(
+        Rectangle{x + w - 2, y - 18, 12, 58},
+        stone
+    );
+
+    DrawRectangleRec(
+        Rectangle{x - 10, y - 18, w + 20, 12},
+        stone
+    );
+
+    DrawRectangleLinesEx(
+        Rectangle{x - 10, y - 18, w + 20, 58},
+        2,
+        Theme::GOLD_DARK
+    );
 
     if (exitUnlocked)
     {
         float pulse =
             0.20f +
-            std::sin(elapsedTime * 3) * 0.07f;
+            std::sin(elapsedTime * 3.0f) * 0.07f;
+
+        Color portalLight{65, 205, 145, 255};
 
         DrawCircleGradient(
             center,
-            90,
-            Fade(Theme::SUCCESS, pulse),
+            95,
+            Fade(portalLight, pulse),
             BLANK
         );
-    }
 
-    DrawRectangleRec(
-        exitBounds,
-        doorColor
-    );
-
-    DrawRectangleLinesEx(
-        exitBounds,
-        3,
-        Theme::GOLD_DARK
-    );
-
-    for (int i = 1; i < 5; ++i)
-    {
-        float x = exitBounds.x +
-            i * exitBounds.width / 5;
-
-        DrawLineEx(
-            Vector2{x, exitBounds.y},
-            Vector2{
-                x,
-                exitBounds.y + exitBounds.height
-            },
-            3,
-            Fade(BLACK, 0.5f)
+        // Dark passage behind the open gate.
+        DrawRectangleGradientV(
+            static_cast<int>(x + 2),
+            static_cast<int>(y - 6),
+            static_cast<int>(w - 4),
+            46,
+            Color{5, 10, 12, 255},
+            Color{22, 65, 48, 255}
         );
-    }
 
-    if (!exitUnlocked)
+        DrawRectangleLinesEx(
+            Rectangle{x + 2, y - 6, w - 4, 46},
+            2,
+            Fade(portalLight, 0.8f)
+        );
+
+        // Glowing threshold.
+        DrawRectangleRec(
+            Rectangle{x + 4, y + 35, w - 8, 5},
+            Fade(portalLight, 0.65f)
+        );
+
+        // Floating magical particles.
+        for (int i = 0; i < 6; ++i)
+        {
+            float px = center.x +
+                std::sin(elapsedTime * 1.5f + i) * 38;
+
+            float py = center.y +
+                std::cos(elapsedTime * 2.0f + i) * 20;
+
+            DrawCircleV(
+                Vector2{px, py},
+                1.8f,
+                Fade(portalLight, 0.65f)
+            );
+        }
+    }
+    else
     {
+        // Closed wooden gate.
+        DrawRectangleRec(
+            Rectangle{x + 2, y - 6, w - 4, 46},
+            Color{92, 59, 32, 255}
+        );
+
+        for (int i = 1; i < 6; ++i)
+        {
+            float px = x + i * w / 6.0f;
+
+            DrawLineEx(
+                Vector2{px, y - 6},
+                Vector2{px, y + 40},
+                3,
+                Color{49, 31, 20, 255}
+            );
+        }
+
+        DrawRectangleRec(
+            Rectangle{x + 2, y + 3, w - 4, 5},
+            Theme::GOLD_DARK
+        );
+
+        DrawRectangleRec(
+            Rectangle{x + 2, y + 29, w - 4, 5},
+            Theme::GOLD_DARK
+        );
+
+        // Lock.
+        DrawRing(
+            Vector2{center.x, center.y - 5},
+            5, 8,
+            180, 360, 20,
+            Theme::ACCENT_GOLD
+        );
+
         DrawRectangleRounded(
             Rectangle{
-                center.x - 8,
+                center.x - 9,
                 center.y - 4,
-                16, 13
+                18, 16
             },
-            0.2f,
-            4,
+            0.2f, 4,
             Theme::ACCENT_GOLD
         );
 
         DrawCircleV(
-            Vector2{center.x, center.y - 5},
-            5,
-            Theme::GOLD_DARK
-        );
-
-        DrawCircleV(
-            Vector2{center.x, center.y + 2},
+            Vector2{center.x, center.y + 3},
             2,
             Theme::BACKGROUND
         );
     }
 
     FontManager::DrawCentered(
-        exitUnlocked ? "EXIT OPEN" : "LOCKED",
+        exitUnlocked ? "PASSAGE OPEN" : "LOCKED",
         center.x,
-        exitBounds.y + exitBounds.height + 7,
+        y + 47,
         14,
         exitUnlocked
             ? Theme::SUCCESS

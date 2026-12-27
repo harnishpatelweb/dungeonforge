@@ -1,3 +1,5 @@
+#include "LevelSelector.h"
+#include "InputManager.h"
 #include "Game.h"
 #include "Config.h"
 #include "Theme.h"
@@ -219,7 +221,14 @@ void Game::Update(float deltaTime)
             break;
 
         case GameState::PLAYING:
-            if (IsKeyPressed(KEY_ESCAPE))
+            if (LevelSelector::IsOpen() &&
+                InputManager::PausePressed())
+            {
+                LevelSelector::Reset();
+                break;
+            }
+
+            if (InputManager::PausePressed())
             {
                 selectedPauseItem = 0;
                 state = GameState::PAUSED;
@@ -255,7 +264,7 @@ void Game::Update(float deltaTime)
         case GameState::GAME_OVER:
             if (IsKeyPressed(KEY_ENTER))
             {
-                gameplay.Reset();
+                gameplay.RestartLevel();
                 state = GameState::PLAYING;
             }
             else if (IsKeyPressed(KEY_ESCAPE) ||
@@ -412,7 +421,7 @@ void Game::ActivatePauseItem(int index)
             break;
 
         case 1:
-            gameplay.Reset();
+            gameplay.RestartLevel();
             state = GameState::PLAYING;
             break;
 
@@ -718,7 +727,7 @@ void Game::RenderControls() const
     const char* actions[] = {
         "Move",
         "Attack",
-        "Interact (Coming Soon)",
+        "Interact",
         "Pause / Resume",
         "Toggle FPS",
         "Menu Navigation"

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(DungeonForge VERSION 0.6.0 LANGUAGES CXX)
+project(DungeonForge VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,11 @@ add_executable(DungeonForge
     src/LevelSelector.cpp
     src/Enemy.cpp
     src/CombatSystem.cpp
+    src/Item.cpp
+    src/ItemSystem.cpp
+    src/InputManager.cpp
+    src/ProgressManager.cpp
+    src/AdventureState.cpp
 )
 
 target_include_directories(DungeonForge PRIVATE include)
