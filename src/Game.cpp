@@ -1,29 +1,172 @@
-
 #include "Game.h"
 #include "Config.h"
 #include "Theme.h"
+#include "UI.h"
+#include "MenuBackground.h"
+#include "FontManager.h"
 #include "raylib.h"
 
 namespace
 {
-    void DrawCenteredText(const char* text, int y,
-                          int fontSize, Color color)
-    {
-        int width = MeasureText(text, fontSize);
+    constexpr float CENTER_X =
+        Config::SCREEN_WIDTH / 2.0f;
 
-        DrawText(
+    constexpr int MENU_COUNT = 4;
+    constexpr int PAUSE_COUNT = 3;
+    constexpr int SETTINGS_COUNT = 3;
+
+    const char* MENU_LABELS[MENU_COUNT] = {
+        "Play Game",
+        "Controls",
+        "Settings",
+        "Exit Game"
+    };
+
+    const char* PAUSE_LABELS[PAUSE_COUNT] = {
+        "Resume Game",
+        "Restart Level",
+        "Main Menu"
+    };
+
+    Rectangle MenuButton(int index)
+    {
+        return Rectangle{
+            CENTER_X - 165.0f,
+            300.0f + index * 68.0f,
+            330.0f,
+            54.0f
+        };
+    }
+
+    Rectangle PauseButton(int index)
+    {
+        return Rectangle{
+            CENTER_X - 160.0f,
+            300.0f + index * 65.0f,
+            320.0f,
+            52.0f
+        };
+    }
+
+    Rectangle BackButton()
+    {
+        return Rectangle{
+            CENTER_X - 130.0f,
+            590.0f,
+            260.0f,
+            50.0f
+        };
+    }
+
+    Rectangle SettingsButton(int index)
+    {
+        if (index == 2)
+        {
+            return BackButton();
+        }
+
+        return Rectangle{
+            CENTER_X + 70.0f,
+            290.0f + index * 85.0f,
+            150.0f,
+            46.0f
+        };
+    }
+
+    bool Hovered(Rectangle bounds)
+    {
+        return CheckCollisionPointRec(
+            GetMousePosition(),
+            bounds
+        );
+    }
+
+    bool Clicked(Rectangle bounds)
+    {
+        return Hovered(bounds) &&
+            IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    }
+
+    bool MouseMoved()
+    {
+        Vector2 delta = GetMouseDelta();
+
+        return delta.x != 0.0f ||
+               delta.y != 0.0f;
+    }
+
+    void CenterText(
+        const char* text,
+        float y,
+        int size,
+        Color color)
+    {
+        UI::DrawCenteredText(
             text,
-            (Config::SCREEN_WIDTH - width) / 2,
+            CENTER_X,
             y,
-            fontSize,
+            size,
             color
         );
+    }
+
+    void Heading(
+        const char* text,
+        float y,
+        float size)
+    {
+        UI::DrawHeading(
+            text,
+            CENTER_X,
+            y,
+            size,
+            Theme::ACCENT_GOLD
+        );
+    }
+
+    void DrawScreenFrame()
+    {
+        DrawRectangleLinesEx(
+            Rectangle{24, 24, 1232, 672},
+            1.0f,
+            Fade(Theme::GOLD_DARK, 0.65f)
+        );
+
+        DrawRectangleLinesEx(
+            Rectangle{31, 31, 1218, 658},
+            1.0f,
+            Fade(Theme::GOLD_DARK, 0.2f)
+        );
+
+        const Vector2 corners[] = {
+            {24, 24},
+            {1256, 24},
+            {24, 696},
+            {1256, 696}
+        };
+
+        for (const Vector2& corner : corners)
+        {
+            DrawPoly(
+                corner,
+                4,
+                6.0f,
+                0.0f,
+                Theme::ACCENT_GOLD
+            );
+        }
     }
 }
 
 Game::Game()
     : state(GameState::MAIN_MENU),
-      elapsedTime(0.0f)
+      elapsedTime(0.0f),
+      backgroundTime(0.0f),
+      selectedMenuItem(0),
+      selectedPauseItem(0),
+      selectedSettingsItem(0),
+      showFPS(false),
+      animatedBackground(true)
 {
     SetConfigFlags(FLAG_MSAA_4X_HINT);
 
@@ -34,24 +177,28 @@ Game::Game()
     );
 
     SetTargetFPS(Config::TARGET_FPS);
-
-    // Escape will be handled by our game states.
     SetExitKey(KEY_NULL);
+
+    FontManager::Load();
 }
 
 Game::~Game()
 {
+    FontManager::Unload();
     CloseWindow();
 }
 
 void Game::Run()
 {
-    while (!WindowShouldClose() && state != GameState::EXIT)
+    while (!WindowShouldClose() &&
+           state != GameState::EXIT)
     {
-        float deltaTime = GetFrameTime();
+        Update(GetFrameTime());
 
-        Update(deltaTime);
-        Render();
+        if (state != GameState::EXIT)
+        {
+            Render();
+        }
     }
 }
 
@@ -59,36 +206,272 @@ void Game::Update(float deltaTime)
 {
     elapsedTime += deltaTime;
 
+    if (animatedBackground)
+    {
+        backgroundTime += deltaTime;
+    }
+
+    if (IsKeyPressed(KEY_F3))
+    {
+        showFPS = !showFPS;
+    }
+
     switch (state)
     {
         case GameState::MAIN_MENU:
-            if (IsKeyPressed(KEY_ENTER))
-            {
-                state = GameState::PLAYING;
-            }
-            else if (IsKeyPressed(KEY_ESCAPE))
-            {
-                state = GameState::EXIT;
-            }
+            UpdateMainMenu();
             break;
 
         case GameState::PLAYING:
             if (IsKeyPressed(KEY_ESCAPE))
             {
+                selectedPauseItem = 0;
                 state = GameState::PAUSED;
             }
             break;
 
         case GameState::PAUSED:
+            UpdatePaused();
+            break;
+
+        case GameState::CONTROLS:
             if (IsKeyPressed(KEY_ESCAPE) ||
-                IsKeyPressed(KEY_ENTER))
-            {
-                state = GameState::PLAYING;
-            }
-            else if (IsKeyPressed(KEY_M))
+                IsKeyPressed(KEY_ENTER) ||
+                Clicked(BackButton()))
             {
                 state = GameState::MAIN_MENU;
             }
+            break;
+
+        case GameState::SETTINGS:
+            UpdateSettings();
+            break;
+
+        default:
+            break;
+    }
+}
+
+void Game::UpdateMainMenu()
+{
+    if (MouseMoved())
+    {
+        for (int i = 0; i < MENU_COUNT; ++i)
+        {
+            if (Hovered(MenuButton(i)))
+            {
+                selectedMenuItem = i;
+            }
+        }
+    }
+
+    if (IsKeyPressed(KEY_DOWN) ||
+        IsKeyPressed(KEY_S))
+    {
+        selectedMenuItem =
+            (selectedMenuItem + 1) % MENU_COUNT;
+    }
+
+    if (IsKeyPressed(KEY_UP) ||
+        IsKeyPressed(KEY_W))
+    {
+        selectedMenuItem =
+            (selectedMenuItem + MENU_COUNT - 1)
+            % MENU_COUNT;
+    }
+
+    for (int i = 0; i < MENU_COUNT; ++i)
+    {
+        if (Clicked(MenuButton(i)))
+        {
+            selectedMenuItem = i;
+            ActivateMenuItem(i);
+            return;
+        }
+    }
+
+    if (IsKeyPressed(KEY_ENTER))
+    {
+        ActivateMenuItem(selectedMenuItem);
+    }
+    else if (IsKeyPressed(KEY_ESCAPE))
+    {
+        state = GameState::EXIT;
+    }
+}
+
+void Game::ActivateMenuItem(int index)
+{
+    switch (index)
+    {
+        case 0:
+            state = GameState::PLAYING;
+            break;
+
+        case 1:
+            state = GameState::CONTROLS;
+            break;
+
+        case 2:
+            selectedSettingsItem = 0;
+            state = GameState::SETTINGS;
+            break;
+
+        case 3:
+            state = GameState::EXIT;
+            break;
+
+        default:
+            break;
+    }
+}
+
+void Game::UpdatePaused()
+{
+    if (IsKeyPressed(KEY_ESCAPE))
+    {
+        state = GameState::PLAYING;
+        return;
+    }
+
+    if (IsKeyPressed(KEY_M))
+    {
+        state = GameState::MAIN_MENU;
+        selectedMenuItem = 0;
+        return;
+    }
+
+    if (MouseMoved())
+    {
+        for (int i = 0; i < PAUSE_COUNT; ++i)
+        {
+            if (Hovered(PauseButton(i)))
+            {
+                selectedPauseItem = i;
+            }
+        }
+    }
+
+    if (IsKeyPressed(KEY_DOWN) ||
+        IsKeyPressed(KEY_S))
+    {
+        selectedPauseItem =
+            (selectedPauseItem + 1) % PAUSE_COUNT;
+    }
+
+    if (IsKeyPressed(KEY_UP) ||
+        IsKeyPressed(KEY_W))
+    {
+        selectedPauseItem =
+            (selectedPauseItem + PAUSE_COUNT - 1)
+            % PAUSE_COUNT;
+    }
+
+    for (int i = 0; i < PAUSE_COUNT; ++i)
+    {
+        if (Clicked(PauseButton(i)))
+        {
+            selectedPauseItem = i;
+            ActivatePauseItem(i);
+            return;
+        }
+    }
+
+    if (IsKeyPressed(KEY_ENTER))
+    {
+        ActivatePauseItem(selectedPauseItem);
+    }
+}
+
+void Game::ActivatePauseItem(int index)
+{
+    switch (index)
+    {
+        case 0:
+            state = GameState::PLAYING;
+            break;
+
+        case 1:
+            // Level reset will be implemented
+            // with the gameplay systems.
+            state = GameState::PLAYING;
+            break;
+
+        case 2:
+            state = GameState::MAIN_MENU;
+            selectedMenuItem = 0;
+            break;
+
+        default:
+            break;
+    }
+}
+
+void Game::UpdateSettings()
+{
+    if (IsKeyPressed(KEY_ESCAPE))
+    {
+        state = GameState::MAIN_MENU;
+        return;
+    }
+
+    if (MouseMoved())
+    {
+        for (int i = 0; i < SETTINGS_COUNT; ++i)
+        {
+            if (Hovered(SettingsButton(i)))
+            {
+                selectedSettingsItem = i;
+            }
+        }
+    }
+
+    if (IsKeyPressed(KEY_DOWN) ||
+        IsKeyPressed(KEY_S))
+    {
+        selectedSettingsItem =
+            (selectedSettingsItem + 1)
+            % SETTINGS_COUNT;
+    }
+
+    if (IsKeyPressed(KEY_UP) ||
+        IsKeyPressed(KEY_W))
+    {
+        selectedSettingsItem =
+            (selectedSettingsItem + SETTINGS_COUNT - 1)
+            % SETTINGS_COUNT;
+    }
+
+    for (int i = 0; i < SETTINGS_COUNT; ++i)
+    {
+        if (Clicked(SettingsButton(i)))
+        {
+            selectedSettingsItem = i;
+            ActivateSettingsItem(i);
+            return;
+        }
+    }
+
+    if (IsKeyPressed(KEY_ENTER))
+    {
+        ActivateSettingsItem(selectedSettingsItem);
+    }
+}
+
+void Game::ActivateSettingsItem(int index)
+{
+    switch (index)
+    {
+        case 0:
+            showFPS = !showFPS;
+            break;
+
+        case 1:
+            animatedBackground = !animatedBackground;
+            break;
+
+        case 2:
+            state = GameState::MAIN_MENU;
             break;
 
         default:
@@ -117,133 +500,179 @@ void Game::Render() const
             RenderPaused();
             break;
 
+        case GameState::CONTROLS:
+            RenderControls();
+            break;
+
+        case GameState::SETTINGS:
+            RenderSettings();
+            break;
+
         default:
             break;
     }
 
-    DrawText(
-        TextFormat("DUNGEONFORGE | v%s", Config::VERSION),
-        40,
-        Config::SCREEN_HEIGHT - 40,
-        16,
-        Theme::TEXT_MUTED
-    );
-
-    DrawFPS(Config::SCREEN_WIDTH - 110, 25);
+    if (showFPS)
+    {
+        DrawFPS(Config::SCREEN_WIDTH - 115, 45);
+    }
 
     EndDrawing();
 }
 
 void Game::RenderMainMenu() const
 {
+    MenuBackground::Draw(backgroundTime);
+
+    DrawScreenFrame();
+
+    CenterText(
+        "A  D A R K  F A N T A S Y  A D V E N T U R E",
+        95,
+        17,
+        Theme::TEXT_SECONDARY
+    );
+
+    Heading(
+        "DUNGEONFORGE",
+        132,
+        76.0f
+    );
+
+    CenterText(
+        "DESCEND INTO THE UNKNOWN",
+        230,
+        20,
+        Theme::GOLD_LIGHT
+    );
+
+    UI::DrawDecorativeLine(
+        CENTER_X,
+        270,
+        380
+    );
+
+    for (int i = 0; i < MENU_COUNT; ++i)
+    {
+        UI::Button(
+            MenuButton(i),
+            MENU_LABELS[i],
+            selectedMenuItem == i
+        );
+    }
+
+    CenterText(
+        "Explore. Survive. Conquer.",
+        595,
+        22,
+        Theme::TEXT_SECONDARY
+    );
+
+    CenterText(
+        "W / S or Arrow Keys to Navigate  |  Enter to Select",
+        650,
+        16,
+        Theme::TEXT_SECONDARY
+    );
+
+    FontManager::Draw(
+        TextFormat("VERSION %s", Config::VERSION),
+        45,
+        665,
+        14,
+        Theme::TEXT_SECONDARY
+    );
+
+    const char* footer = "THE DUNGEON AWAITS";
+
+    FontManager::Draw(
+        footer,
+        1235 - FontManager::Measure(footer, 14),
+        665,
+        14,
+        Theme::TEXT_SECONDARY
+    );
+}
+
+void Game::RenderGameplay() const
+{
     DrawRectangleGradientV(
-        0,
-        0,
+        0, 0,
         Config::SCREEN_WIDTH,
         Config::SCREEN_HEIGHT,
         Theme::SURFACE,
         Theme::BACKGROUND
     );
 
-    DrawRectangleLinesEx(
-        Rectangle{30, 30, 1220, 660},
-        2.0f,
-        Theme::GOLD_DARK
-    );
-
-    DrawCenteredText(
-        "DUNGEONFORGE",
-        230,
-        72,
-        Theme::ACCENT_GOLD
-    );
-
-    DrawCenteredText(
-        "DESCEND INTO THE UNKNOWN",
-        320,
-        22,
-        Theme::TEXT_SECONDARY
+    DrawRectangle(
+        0, 0,
+        Config::SCREEN_WIDTH, 82,
+        Theme::PANEL
     );
 
     DrawRectangle(
-        Config::SCREEN_WIDTH / 2 - 150,
-        370,
-        300,
-        2,
+        0, 80,
+        Config::SCREEN_WIDTH, 2,
         Theme::GOLD_DARK
     );
 
-    DrawCenteredText(
-        "PRESS ENTER TO BEGIN",
-        430,
-        24,
+    DrawTextEx(
+        FontManager::Title(),
+        "DUNGEONFORGE",
+        Vector2{30, 24},
+        26,
+        1.0f,
+        Theme::ACCENT_GOLD
+    );
+
+    FontManager::Draw(
+        "LEVEL 01",
+        1090, 30, 22,
         Theme::GOLD_LIGHT
     );
 
-    DrawCenteredText(
-        "ESC TO EXIT",
-        480,
-        16,
-        Theme::TEXT_MUTED
-    );
-}
+    Rectangle arena = {
+        40, 110, 1200, 540
+    };
 
-void Game::RenderGameplay() const
-{
-    DrawRectangle(
-        0, 0,
-        Config::SCREEN_WIDTH, 80,
-        Theme::SURFACE
-    );
-
-    DrawText(
-        "DUNGEONFORGE",
-        30,
-        28,
-        24,
-        Theme::ACCENT_GOLD
-    );
-
-    DrawText(
-        "LEVEL 01",
-        Config::SCREEN_WIDTH - 260,
-        30,
-        20,
-        Theme::TEXT_SECONDARY
-    );
-
-    DrawRectangle(
-        40, 110,
-        Config::SCREEN_WIDTH - 80,
-        Config::SCREEN_HEIGHT - 180,
-        Theme::FLOOR
-    );
+    DrawRectangleRec(arena, Theme::FLOOR);
 
     DrawRectangleLinesEx(
-        Rectangle{40, 110, 1200, 540},
+        arena,
         3.0f,
         Theme::STONE
     );
 
-    DrawCenteredText(
-        "DUNGEON LEVEL 01",
-        290,
-        36,
-        Theme::ACCENT_GOLD
+    Heading(
+        "THE FORGOTTEN DUNGEON",
+        275,
+        42.0f
     );
 
-    DrawCenteredText(
-        "Gameplay foundation initialized",
-        350,
-        20,
+    UI::DrawDecorativeLine(
+        CENTER_X,
+        345,
+        320
+    );
+
+    CenterText(
+        "Your adventure begins here.",
+        370,
+        24,
+        Theme::TEXT_PRIMARY
+    );
+
+    CenterText(
+        "Gameplay systems coming in the next phase.",
+        410,
+        18,
         Theme::TEXT_SECONDARY
     );
 
-    DrawCenteredText(
-        "ESC TO PAUSE",
-        400,
-        16,
-        Theme::TEXT_MUTED
+    FontManager::Draw(
+        "ESC - Pause",
+        40, 675, 18,
+        Theme::TEXT_SECONDARY
     );
 }
 
@@ -253,42 +682,216 @@ void Game::RenderPaused() const
         0, 0,
         Config::SCREEN_WIDTH,
         Config::SCREEN_HEIGHT,
-        Fade(BLACK, 0.75f)
+        Fade(BLACK, 0.8f)
     );
 
-    Rectangle panel = {
-        Config::SCREEN_WIDTH / 2.0f - 230,
-        Config::SCREEN_HEIGHT / 2.0f - 150,
-        460,
-        300
+    UI::DrawPanel(
+        Rectangle{390, 135, 500, 440},
+        0.98f
+    );
+
+    Heading(
+        "GAME PAUSED",
+        170,
+        44.0f
+    );
+
+    CenterText(
+        "Even warriors need a moment of rest.",
+        235,
+        19,
+        Theme::TEXT_SECONDARY
+    );
+
+    UI::DrawDecorativeLine(
+        CENTER_X,
+        275,
+        340
+    );
+
+    for (int i = 0; i < PAUSE_COUNT; ++i)
+    {
+        UI::Button(
+            PauseButton(i),
+            PAUSE_LABELS[i],
+            selectedPauseItem == i
+        );
+    }
+
+    CenterText(
+        "ESC to Resume",
+        525,
+        18,
+        Theme::TEXT_SECONDARY
+    );
+}
+
+void Game::RenderControls() const
+{
+    MenuBackground::Draw(backgroundTime);
+
+    DrawScreenFrame();
+
+    UI::DrawPanel(
+        Rectangle{300, 65, 680, 605},
+        0.96f
+    );
+
+    Heading(
+        "CONTROLS",
+        100,
+        52.0f
+    );
+
+    CenterText(
+        "Master the art of survival",
+        170,
+        20,
+        Theme::TEXT_SECONDARY
+    );
+
+    UI::DrawDecorativeLine(
+        CENTER_X,
+        210,
+        450
+    );
+
+    const char* actions[] = {
+        "Move",
+        "Attack",
+        "Interact",
+        "Pause / Resume",
+        "Toggle FPS",
+        "Menu Navigation"
     };
 
-    DrawRectangleRec(panel, Theme::PANEL);
+    const char* keys[] = {
+        "WASD / Arrow Keys",
+        "Space",
+        "E",
+        "Esc",
+        "F3",
+        "W / S / Enter"
+    };
 
-    DrawRectangleLinesEx(
-        panel,
-        2.0f,
-        Theme::ACCENT_GOLD
+    for (int i = 0; i < 6; ++i)
+    {
+        float y = 240.0f + i * 53.0f;
+
+        DrawRectangleRec(
+            Rectangle{345, y, 590, 44},
+            Fade(Theme::SURFACE, 0.8f)
+        );
+
+        FontManager::Draw(
+            actions[i],
+            365,
+            y + 10,
+            21,
+            Theme::TEXT_PRIMARY
+        );
+
+        float width =
+            FontManager::Measure(keys[i], 20);
+
+        FontManager::Draw(
+            keys[i],
+            915 - width,
+            y + 11,
+            20,
+            Theme::GOLD_LIGHT
+        );
+    }
+
+    UI::Button(
+        BackButton(),
+        "Back to Menu",
+        true
+    );
+}
+
+void Game::RenderSettings() const
+{
+    MenuBackground::Draw(backgroundTime);
+
+    DrawScreenFrame();
+
+    UI::DrawPanel(
+        Rectangle{300, 65, 680, 605},
+        0.96f
     );
 
-    DrawCenteredText(
-        "GAME PAUSED",
-        250,
-        40,
-        Theme::ACCENT_GOLD
+    Heading(
+        "SETTINGS",
+        100,
+        52.0f
     );
 
-    DrawCenteredText(
-        "ENTER / ESC - Resume",
-        340,
-        22,
+    CenterText(
+        "Customize your experience",
+        170,
+        20,
+        Theme::TEXT_SECONDARY
+    );
+
+    UI::DrawDecorativeLine(
+        CENTER_X,
+        210,
+        450
+    );
+
+    FontManager::Draw(
+        "DISPLAY",
+        350, 245, 18,
+        Theme::GOLD_LIGHT
+    );
+
+    FontManager::Draw(
+        "Show FPS Counter",
+        350, 302, 23,
         Theme::TEXT_PRIMARY
     );
 
-    DrawCenteredText(
-        "M - Main Menu",
-        390,
-        22,
+    UI::Button(
+        SettingsButton(0),
+        showFPS ? "On" : "Off",
+        selectedSettingsItem == 0
+    );
+
+    FontManager::Draw(
+        "Background Animation",
+        350, 387, 23,
+        Theme::TEXT_PRIMARY
+    );
+
+    UI::Button(
+        SettingsButton(1),
+        animatedBackground ? "On" : "Off",
+        selectedSettingsItem == 1
+    );
+
+    FontManager::Draw(
+        "Resolution",
+        350, 475, 23,
+        Theme::TEXT_PRIMARY
+    );
+
+    FontManager::Draw(
+        "1280 x 720",
+        720, 475, 22,
+        Theme::GOLD_LIGHT
+    );
+
+    CenterText(
+        "Audio settings will be added with the sound system.",
+        545,
+        17,
         Theme::TEXT_SECONDARY
+    );
+
+    UI::Button(
+        BackButton(),
+        "Back to Menu",
+        selectedSettingsItem == 2
     );
 }
