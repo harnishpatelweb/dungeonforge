@@ -7,6 +7,8 @@
 #include "HazardSystem.h"
 #include "ProgressManager.h"
 #include "AdventureState.h"
+#include "Merchant.h"
+#include <string>
 #include "raylib.h"
 
 class Gameplay
@@ -41,11 +43,23 @@ private:
     float elapsedTime;
     bool levelComplete;
     bool saveSuccessful;
+    int goldSpent = 0;
+
+    bool merchantOpen = false;
+    bool purchaseSuccessful = false;
+
+    std::string merchantMessage =
+        "Choose your equipment wisely.";
+
+    void UpdateMerchant();
+
+    PurchaseResult PurchaseEquipment(ShopItem item);
 
     void EnterLevel(
         int level,
         int health,
-        int gold
+        int gold,
+        const Equipment& equipment = Equipment{}
     );
 
     void InitializeLevel();

@@ -221,7 +221,20 @@ void Player::TakeDamage(int amount)
         return;
     }
 
-    health = std::max(0, health - amount);
+    int reducedDamage = std::max(
+        1,
+        static_cast<int>(
+            std::round(
+                amount *
+                (1.0f - equipment.DamageReduction() / 100.0f)
+            )
+        )
+    );
+
+    health = std::max(
+        0,
+        health - reducedDamage
+    );
 
     damageFlashTimer = 0.18f;
     invulnerabilityTimer = INVULNERABILITY_DURATION;
@@ -338,9 +351,22 @@ void Player::DrawCharacter() const
         ? std::sin(animationTime * 13) * 5
         : 0;
 
+    Color equippedArmor = ARMOR;
+
+    if (equipment.armor == ArmorTier::REINFORCED)
+    {
+        equippedArmor =
+            Color{115, 145, 185, 255};
+    }
+    else if (equipment.armor == ArmorTier::LEGENDARY)
+    {
+        equippedArmor =
+            Color{205, 170, 95, 255};
+    }
+
     Color armorColor = damageFlashTimer > 0
         ? Theme::DANGER
-        : ARMOR;
+        : equippedArmor;
 
     DrawRectangleRounded(
         Rectangle{x - 18, y - 6, 36, 34},
@@ -498,8 +524,37 @@ void Player::DrawSword() const
         hand.y + forward.y * 38
     };
 
+    Color bladeColor = ARMOR_LIGHT;
+
+    if (equipment.sword == SwordTier::STEEL)
+    {
+        bladeColor =
+            Color{225, 240, 255, 255};
+    }
+    else if (equipment.sword == SwordTier::ENCHANTED)
+    {
+        bladeColor =
+            Color{195, 145, 255, 255};
+
+        DrawLineEx(
+            hand, tip, 20,
+            Fade(bladeColor, 0.12f)
+        );
+
+        DrawLineEx(
+            hand, tip, 13,
+            Fade(bladeColor, 0.25f)
+        );
+
+        DrawCircleGradient(
+            tip, 22,
+            Fade(bladeColor, 0.25f),
+            BLANK
+        );
+    }
+
     DrawLineEx(hand, tip, 8, ARMOR_DARK);
-    DrawLineEx(hand, tip, 5, ARMOR_LIGHT);
+    DrawLineEx(hand, tip, 5, bladeColor);
 
     DrawLineEx(
         Vector2{
@@ -600,4 +655,38 @@ void Player::SetHealth(int amount)
 void Player::SetOnIce(bool enabled)
 {
     onIce = enabled;
+}
+
+
+void Player::ApplyEquipment(
+    const Equipment& newEquipment)
+{
+    equipment = newEquipment;
+
+    maxHealth = equipment.MaxHealth();
+    speed = equipment.MovementSpeed();
+
+    health = std::clamp(
+        health, 0, maxHealth
+    );
+}
+
+const Equipment& Player::GetEquipment() const
+{
+    return equipment;
+}
+
+int Player::GetAttackDamage() const
+{
+    return equipment.AttackDamage();
+}
+
+int Player::GetDamageReduction() const
+{
+    return equipment.DamageReduction();
+}
+
+float Player::GetMovementSpeed() const
+{
+    return equipment.MovementSpeed();
 }

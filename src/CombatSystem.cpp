@@ -163,7 +163,7 @@ void CombatSystem::ProcessPlayerAttack(
         int previousHealth = enemy.GetHealth();
 
         enemy.TakeDamage(
-            Config::PLAYER_ATTACK_DAMAGE
+            player.GetAttackDamage()
         );
 
         int damage =

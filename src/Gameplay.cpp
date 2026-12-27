@@ -1,5 +1,6 @@
 #include "LevelData.h"
 #include "Gameplay.h"
+#include "MerchantUI.h"
 #include "Config.h"
 #include "Theme.h"
 #include "FontManager.h"
@@ -91,7 +92,8 @@ void Gameplay::LoadLevel(int level)
 void Gameplay::EnterLevel(
     int level,
     int health,
-    int gold)
+    int gold,
+    const Equipment& equipment)
 {
     if (!progress.IsUnlocked(level))
         return;
@@ -99,7 +101,8 @@ void Gameplay::EnterLevel(
     adventure.EnterLevel(
         level,
         health,
-        gold
+        gold,
+        equipment
     );
 
     InitializeLevel();
@@ -112,6 +115,16 @@ void Gameplay::InitializeLevel()
     elapsedTime = 0.0f;
     levelComplete = false;
     saveSuccessful = true;
+
+    goldSpent = 0;
+    merchantOpen = false;
+    purchaseSuccessful = false;
+    merchantMessage =
+        "Choose your equipment wisely.";
+
+    player.ApplyEquipment(
+        adventure.GetStartingEquipment()
+    );
 
     player.Reset(
         dungeon.GetSpawnPosition()
@@ -152,10 +165,14 @@ void Gameplay::AdvanceLevel()
     int health = player.GetHealth();
     int gold = GetTotalCoins();
 
+    Equipment equipment =
+        player.GetEquipment();
+
     EnterLevel(
         nextLevel,
         health,
-        gold
+        gold,
+        equipment
     );
 }
 
@@ -166,9 +183,12 @@ int Gameplay::GetCurrentLevel() const
 
 int Gameplay::GetTotalCoins() const
 {
-    return adventure.CalculateTotalGold(
-        combat.GetCoins(),
-        items.GetCoins()
+    return std::max(
+        0,
+        adventure.CalculateTotalGold(
+            combat.GetCoins(),
+            items.GetCoins()
+        ) - goldSpent
     );
 }
 
@@ -211,6 +231,12 @@ void Gameplay::Update(float deltaTime)
         deltaTime, 0.0f, 0.05f
     );
 
+    if (merchantOpen)
+    {
+        UpdateMerchant();
+        return;
+    }
+
     if (levelComplete)
     {
         bool clicked =
@@ -232,7 +258,20 @@ void Gameplay::Update(float deltaTime)
                     return;
             }
 
-            AdvanceLevel();
+            if (dungeon.GetLevel() <
+                Config::TOTAL_LEVELS)
+            {
+                merchantOpen = true;
+
+                merchantMessage =
+                    "Choose your equipment wisely.";
+
+                purchaseSuccessful = false;
+            }
+            else
+            {
+                AdvanceLevel();
+            }
         }
 
         return;
@@ -849,7 +888,7 @@ void Gameplay::DrawCompletionOverlay() const
     UI::Button(
         ContinueButton(),
         dungeon.GetLevel() < Config::TOTAL_LEVELS
-            ? "Next Level"
+            ? "Visit Merchant"
             : "Play Again",
         true
     );
@@ -867,6 +906,20 @@ void Gameplay::DrawCompletionOverlay() const
 
 void Gameplay::Draw() const
 {
+    if (merchantOpen)
+    {
+        MerchantUI::Draw(
+            dungeon.GetLevel(),
+            GetTotalCoins(),
+            player.GetHealth(),
+            player.GetEquipment(),
+            merchantMessage.c_str(),
+            purchaseSuccessful
+        );
+
+        return;
+    }
+
     DrawDungeon();
 
     items.Draw();
@@ -908,5 +961,81 @@ void Gameplay::Draw() const
     if (levelComplete)
     {
         DrawCompletionOverlay();
+    }
+}
+
+
+PurchaseResult Gameplay::PurchaseEquipment(
+    ShopItem item)
+{
+    if (!levelComplete || !saveSuccessful)
+        return PurchaseResult::INVALID_ITEM;
+
+    if (dungeon.GetLevel() >= Config::TOTAL_LEVELS)
+        return PurchaseResult::INVALID_ITEM;
+
+    int gold = GetTotalCoins();
+    int previousGold = gold;
+
+    int health = player.GetHealth();
+
+    Equipment equipment =
+        player.GetEquipment();
+
+    PurchaseResult result = Merchant::Purchase(
+        item,
+        dungeon.GetLevel(),
+        gold,
+        health,
+        equipment
+    );
+
+    if (result != PurchaseResult::SUCCESS)
+        return result;
+
+    goldSpent += previousGold - gold;
+
+    player.ApplyEquipment(equipment);
+    player.SetHealth(health);
+
+    return PurchaseResult::SUCCESS;
+}
+
+
+void Gameplay::UpdateMerchant()
+{
+    int index = MerchantUI::GetClickedProduct();
+
+    const auto& catalog = Merchant::Catalog();
+
+    if (index >= 0 &&
+        index < static_cast<int>(catalog.size()))
+    {
+        const ShopProduct& product = catalog[index];
+
+        PurchaseResult result =
+            PurchaseEquipment(product.id);
+
+        purchaseSuccessful =
+            result == PurchaseResult::SUCCESS;
+
+        if (purchaseSuccessful)
+        {
+            merchantMessage =
+                std::string(product.name) +
+                " purchased successfully!";
+        }
+        else
+        {
+            merchantMessage =
+                Merchant::ResultMessage(result);
+        }
+
+        return;
+    }
+
+    if (MerchantUI::ContinuePressed())
+    {
+        AdvanceLevel();
     }
 }

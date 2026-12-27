@@ -278,18 +278,31 @@ void Game::Update(float deltaTime)
             break;
 
         case GameState::GAME_OVER:
-            if (IsKeyPressed(KEY_ENTER))
+        {
+            Rectangle retryButton{
+                460, 350, 360, 52
+            };
+
+            Rectangle menuButton{
+                460, 440, 360, 52
+            };
+
+            if (Clicked(retryButton) ||
+                IsKeyPressed(KEY_ENTER))
             {
                 gameplay.RestartLevel();
                 state = GameState::PLAYING;
             }
-            else if (IsKeyPressed(KEY_ESCAPE) ||
-                     IsKeyPressed(KEY_M))
+            else if (Clicked(menuButton) ||
+                     IsKeyPressed(KEY_ESCAPE))
             {
                 selectedMenuItem = 0;
                 state = GameState::MAIN_MENU;
             }
+
             break;
+        }
+
 
         default:
             break;
@@ -567,40 +580,87 @@ void Game::Render() const
             break;
 
         case GameState::GAME_OVER:
+        {
             RenderGameplay();
 
             DrawRectangle(
                 0, 0,
                 Config::SCREEN_WIDTH,
                 Config::SCREEN_HEIGHT,
-                Fade(BLACK, 0.85f)
+                Fade(BLACK, 0.86f)
             );
 
             UI::DrawPanel(
-                Rectangle{340, 180, 600, 360},
+                Rectangle{330, 80, 620, 560},
                 0.98f
             );
 
-            Heading("GAME OVER", 230, 58.0f);
-
-            CenterText(
-                "Your journey has ended.",
-                320, 24,
-                Theme::TEXT_PRIMARY
+            Heading(
+                "GAME OVER",
+                120, 48.0f
             );
 
             CenterText(
-                "Enter - Try Again",
-                410, 22,
+                "Your journey is not over yet.",
+                190, 22,
+                Theme::TEXT_SECONDARY
+            );
+
+            UI::DrawDecorativeLine(
+                CENTER_X, 235, 460
+            );
+
+            CenterText(
+                TextFormat(
+                    "CHAMBER %02d / %02d",
+                    gameplay.GetCurrentLevel(),
+                    Config::TOTAL_LEVELS
+                ),
+                265, 24,
                 Theme::GOLD_LIGHT
             );
 
+            Rectangle retryButton{
+                460, 350, 360, 52
+            };
+
+            Rectangle menuButton{
+                460, 440, 360, 52
+            };
+
+            UI::Button(
+                retryButton,
+                "Retry Chamber",
+                !Hovered(menuButton)
+            );
+
             CenterText(
-                "Esc - Main Menu",
-                455, 20,
+                "Restart from your last checkpoint",
+                411, 16,
                 Theme::TEXT_SECONDARY
             );
+
+            UI::Button(
+                menuButton,
+                "Main Menu",
+                Hovered(menuButton)
+            );
+
+            CenterText(
+                "Your unlocked chambers are preserved.",
+                530, 18,
+                Theme::SUCCESS
+            );
+
+            CenterText(
+                "Enter to Retry | Esc for Main Menu",
+                585, 16,
+                Theme::TEXT_SECONDARY
+            );
+
             break;
+        }
+
 
         default:
             break;

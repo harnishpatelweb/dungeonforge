@@ -26,6 +26,8 @@ add_executable(DungeonForge
     src/ProgressManager.cpp
     src/AdventureState.cpp
     src/HazardSystem.cpp
+    src/Merchant.cpp
+    src/MerchantUI.cpp
 )
 
 target_include_directories(DungeonForge PRIVATE include)
@@ -67,4 +69,50 @@ target_compile_options(
 add_test(
     NAME DungeonLayoutValidation
     COMMAND LevelValidation
+)
+
+
+# Automated merchant transaction validation
+add_executable(MerchantValidation
+    tests/MerchantValidation.cpp
+    src/Merchant.cpp
+)
+
+target_include_directories(
+    MerchantValidation PRIVATE include
+)
+
+target_compile_options(
+    MerchantValidation PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+add_test(
+    NAME MerchantTransactionValidation
+    COMMAND MerchantValidation
+)
+
+
+# Automated adventure checkpoint validation
+add_executable(AdventureValidation
+    tests/AdventureValidation.cpp
+    src/AdventureState.cpp
+)
+
+target_include_directories(
+    AdventureValidation PRIVATE include
+)
+
+target_compile_options(
+    AdventureValidation PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+add_test(
+    NAME AdventureCheckpointValidation
+    COMMAND AdventureValidation
 )

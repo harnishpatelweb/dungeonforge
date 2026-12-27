@@ -12,12 +12,15 @@ void AdventureState::Reset()
     currentLevel = 1;
     startingHealth = Config::PLAYER_MAX_HEALTH;
     startingGold = 0;
+
+    startingEquipment = Equipment{};
 }
 
 void AdventureState::EnterLevel(
     int level,
     int health,
-    int gold)
+    int gold,
+    const Equipment& equipment)
 {
     currentLevel = std::clamp(
         level,
@@ -25,10 +28,12 @@ void AdventureState::EnterLevel(
         Config::TOTAL_LEVELS
     );
 
+    startingEquipment = equipment;
+
     startingHealth = std::clamp(
         health,
         1,
-        Config::PLAYER_MAX_HEALTH
+        startingEquipment.MaxHealth()
     );
 
     startingGold = std::max(0, gold);
@@ -47,6 +52,12 @@ int AdventureState::GetStartingHealth() const
 int AdventureState::GetStartingGold() const
 {
     return startingGold;
+}
+
+const Equipment&
+AdventureState::GetStartingEquipment() const
+{
+    return startingEquipment;
 }
 
 int AdventureState::CalculateTotalGold(

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "raylib.h"
+#include "Equipment.h"
 #include <cstdint>
 
 class Dungeon;
@@ -27,6 +28,12 @@ public:
     void SetHealth(int amount);
     void SetOnIce(bool enabled);
 
+    void ApplyEquipment(const Equipment& equipment);
+    const Equipment& GetEquipment() const;
+    int GetAttackDamage() const;
+    int GetDamageReduction() const;
+    float GetMovementSpeed() const;
+
     Vector2 GetPosition() const;
     Rectangle GetBounds() const;
     Rectangle GetAttackBounds() const;
@@ -46,6 +53,7 @@ private:
     bool onIce = false;
     Direction direction;
 
+    Equipment equipment;
     float speed;
     float animationTime;
     float attackTimer;
