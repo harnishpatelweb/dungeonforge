@@ -2,6 +2,7 @@
 
 #include "Player.h"
 #include "Dungeon.h"
+#include "CombatSystem.h"
 #include "raylib.h"
 
 class Gameplay
@@ -20,6 +21,7 @@ public:
 private:
     Player player;
     Dungeon dungeon;
+    CombatSystem combat;
 
     float elapsedTime;
 

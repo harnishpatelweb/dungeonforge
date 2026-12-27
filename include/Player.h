@@ -1,6 +1,7 @@
 #pragma once
 
 #include "raylib.h"
+#include <cstdint>
 
 class Dungeon;
 
@@ -33,6 +34,9 @@ public:
 
     bool IsAlive() const;
     bool IsAttacking() const;
+    bool IsInvulnerable() const;
+
+    std::uint64_t GetAttackId() const;
 
 private:
     Vector2 position;
@@ -43,11 +47,14 @@ private:
     float attackTimer;
     float attackCooldown;
     float damageFlashTimer;
+    float invulnerabilityTimer;
 
     int health;
     int maxHealth;
 
     bool moving;
+
+    std::uint64_t attackId;
 
     void UpdateMovement(
         float deltaTime,

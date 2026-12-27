@@ -89,6 +89,8 @@ void Gameplay::LoadLevel(int level)
     player.Reset(
         dungeon.GetSpawnPosition()
     );
+
+    combat.Reset(dungeon);
 }
 
 void Gameplay::Update(float deltaTime)
@@ -104,11 +106,18 @@ void Gameplay::Update(float deltaTime)
     if (selectedLevel != dungeon.GetLevel())
     {
         LoadLevel(selectedLevel);
+        return;
     }
 
     elapsedTime += deltaTime;
 
     player.Update(deltaTime, dungeon);
+
+    combat.Update(
+        deltaTime,
+        player,
+        dungeon
+    );
 }
 
 bool Gameplay::IsPlayerAlive() const
@@ -263,28 +272,33 @@ void Gameplay::DrawDungeon() const
     );
 
     DrawRectangleLinesEx(
-        outerWall, 2.0f,
+        outerWall,
+        2.0f,
         Theme::GOLD_DARK
     );
 
     DrawRectangleGradientV(
         60, 130, 1160, 85,
-        Fade(BLACK, 0.5f), BLANK
+        Fade(BLACK, 0.5f),
+        BLANK
     );
 
     DrawRectangleGradientV(
         60, 545, 1160, 85,
-        BLANK, Fade(BLACK, 0.45f)
+        BLANK,
+        Fade(BLACK, 0.45f)
     );
 
     DrawRectangleGradientH(
         60, 130, 100, 500,
-        Fade(BLACK, 0.45f), BLANK
+        Fade(BLACK, 0.45f),
+        BLANK
     );
 
     DrawRectangleGradientH(
         1120, 130, 100, 500,
-        BLANK, Fade(BLACK, 0.45f)
+        BLANK,
+        Fade(BLACK, 0.45f)
     );
 
     dungeon.Draw(elapsedTime);
@@ -371,6 +385,7 @@ void Gameplay::DrawHUD() const
         Theme::ACCENT_GOLD
     );
 
+    // Player health bar.
     Rectangle healthBar{30, 45, 260, 25};
 
     float healthRatio =
@@ -412,6 +427,7 @@ void Gameplay::DrawHUD() const
         Theme::TEXT_PRIMARY
     );
 
+    // Dungeon title and current level.
     FontManager::DrawCentered(
         dungeon.GetName(),
         640, 12, 30,
@@ -429,35 +445,66 @@ void Gameplay::DrawHUD() const
         Theme::TEXT_SECONDARY
     );
 
-    DrawCircleV(
-        Vector2{1085, 29},
-        12, Theme::GOLD_DARK
-    );
+    // Live enemy counter.
+    int remaining = combat.GetRemainingEnemies();
+    int total = combat.GetTotalEnemies();
 
-    DrawCircleV(
-        Vector2{1085, 29},
-        9, Theme::ACCENT_GOLD
+    FontManager::Draw(
+        TextFormat(
+            "Enemies: %d / %d",
+            remaining,
+            total
+        ),
+        910, 16, 18,
+        remaining == 0
+            ? Theme::SUCCESS
+            : Theme::TEXT_PRIMARY
     );
 
     FontManager::Draw(
-        "000",
-        1107, 16, 25,
+        dungeon.IsExitUnlocked()
+            ? "EXIT OPEN"
+            : "EXIT LOCKED",
+        910, 49, 16,
+        dungeon.IsExitUnlocked()
+            ? Theme::SUCCESS
+            : Theme::GOLD_LIGHT
+    );
+
+    // Functional coin display.
+    DrawCircleV(
+        Vector2{1110, 29},
+        12,
+        Theme::GOLD_DARK
+    );
+
+    DrawCircleV(
+        Vector2{1110, 29},
+        9,
+        Theme::ACCENT_GOLD
+    );
+
+    FontManager::Draw(
+        TextFormat("%03d", combat.GetCoins()),
+        1132, 16, 25,
         Theme::GOLD_LIGHT
     );
 
     FontManager::Draw(
         "Coins",
-        1107, 48, 16,
+        1132, 48, 16,
         Theme::TEXT_SECONDARY
     );
 
-    const char* exitStatus = dungeon.IsExitUnlocked()
-        ? "EXIT OPEN"
-        : "EXIT LOCKED";
+    // Current combat objective.
+    const char* objective =
+        dungeon.IsExitUnlocked()
+        ? "DUNGEON CLEARED - All enemies defeated"
+        : "Defeat all enemies to unlock the exit";
 
-    FontManager::Draw(
-        exitStatus,
-        900, 52, 16,
+    FontManager::DrawCentered(
+        objective,
+        640, 93, 15,
         dungeon.IsExitUnlocked()
             ? Theme::SUCCESS
             : Theme::GOLD_LIGHT
@@ -494,6 +541,8 @@ void Gameplay::Draw() const
     DrawDungeon();
 
     player.Draw();
+
+    combat.Draw();
 
     DrawHUD();
     DrawFooter();

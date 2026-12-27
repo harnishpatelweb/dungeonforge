@@ -10,6 +10,7 @@ namespace
 {
     constexpr float ATTACK_DURATION = 0.22f;
     constexpr float ATTACK_COOLDOWN = 0.42f;
+    constexpr float INVULNERABILITY_DURATION = 0.8f;
 
     constexpr Color ARMOR = {155, 166, 181, 255};
     constexpr Color ARMOR_LIGHT = {218, 225, 233, 255};
@@ -17,19 +18,34 @@ namespace
     constexpr Color CAPE = {35, 65, 105, 255};
     constexpr Color CAPE_LIGHT = {52, 91, 142, 255};
     constexpr Color LEATHER = {79, 49, 32, 255};
+
+    float DirectionAngle(Direction direction)
+    {
+        switch (direction)
+        {
+            case Direction::RIGHT: return 0;
+            case Direction::DOWN: return 90;
+            case Direction::LEFT: return 180;
+            case Direction::UP: return 270;
+        }
+
+        return 0;
+    }
 }
 
 Player::Player()
-    : position{640.0f, 560.0f},
+    : position{640, 560},
       direction(Direction::DOWN),
       speed(Config::PLAYER_SPEED),
-      animationTime(0.0f),
-      attackTimer(0.0f),
-      attackCooldown(0.0f),
-      damageFlashTimer(0.0f),
+      animationTime(0),
+      attackTimer(0),
+      attackCooldown(0),
+      damageFlashTimer(0),
+      invulnerabilityTimer(0),
       health(Config::PLAYER_MAX_HEALTH),
       maxHealth(Config::PLAYER_MAX_HEALTH),
-      moving(false)
+      moving(false),
+      attackId(0)
 {
 }
 
@@ -40,12 +56,14 @@ void Player::Reset(Vector2 spawnPosition)
 
     health = maxHealth;
 
-    animationTime = 0.0f;
-    attackTimer = 0.0f;
-    attackCooldown = 0.0f;
-    damageFlashTimer = 0.0f;
+    animationTime = 0;
+    attackTimer = 0;
+    attackCooldown = 0;
+    damageFlashTimer = 0;
+    invulnerabilityTimer = 0;
 
     moving = false;
+    attackId = 0;
 }
 
 void Player::Update(
@@ -53,17 +71,18 @@ void Player::Update(
     const Dungeon& dungeon)
 {
     if (!IsAlive())
-    {
         return;
-    }
 
     deltaTime = std::clamp(
         deltaTime, 0.0f, 0.05f
     );
 
     damageFlashTimer = std::max(
-        0.0f,
-        damageFlashTimer - deltaTime
+        0.0f, damageFlashTimer - deltaTime
+    );
+
+    invulnerabilityTimer = std::max(
+        0.0f, invulnerabilityTimer - deltaTime
     );
 
     UpdateMovement(deltaTime, dungeon);
@@ -76,19 +95,19 @@ void Player::UpdateMovement(
     float deltaTime,
     const Dungeon& dungeon)
 {
-    Vector2 movement{0.0f, 0.0f};
+    Vector2 movement{0, 0};
 
     if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))
-        movement.y -= 1.0f;
+        movement.y -= 1;
 
     if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))
-        movement.y += 1.0f;
+        movement.y += 1;
 
     if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))
-        movement.x -= 1.0f;
+        movement.x -= 1;
 
     if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))
-        movement.x += 1.0f;
+        movement.x += 1;
 
     float length = std::sqrt(
         movement.x * movement.x +
@@ -97,10 +116,8 @@ void Player::UpdateMovement(
 
     moving = false;
 
-    if (length <= 0.0f)
-    {
+    if (length <= 0)
         return;
-    }
 
     movement.x /= length;
     movement.y /= length;
@@ -128,45 +145,35 @@ void Player::UpdateMovement(
 
     Rectangle arena = dungeon.GetArena();
 
-    Vector2 originalPosition = position;
-
-    // Resolve horizontal movement independently.
-    float oldX = position.x;
+    Vector2 original = position;
 
     position.x +=
         movement.x * movementSpeed * deltaTime;
 
     position.x = std::clamp(
         position.x,
-        arena.x + 26.0f,
-        arena.x + arena.width - 26.0f
+        arena.x + 26,
+        arena.x + arena.width - 26
     );
 
     if (dungeon.Collides(GetBounds()))
-    {
-        position.x = oldX;
-    }
-
-    // Resolve vertical movement independently.
-    float oldY = position.y;
+        position.x = original.x;
 
     position.y +=
         movement.y * movementSpeed * deltaTime;
 
     position.y = std::clamp(
         position.y,
-        arena.y + 38.0f,
-        arena.y + arena.height - 34.0f
+        arena.y + 38,
+        arena.y + arena.height - 34
     );
 
     if (dungeon.Collides(GetBounds()))
-    {
-        position.y = oldY;
-    }
+        position.y = original.y;
 
     moving =
-        std::abs(position.x - originalPosition.x) > 0.01f ||
-        std::abs(position.y - originalPosition.y) > 0.01f;
+        std::abs(position.x - original.x) > 0.01f ||
+        std::abs(position.y - original.y) > 0.01f;
 }
 
 void Player::UpdateAttack(float deltaTime)
@@ -180,20 +187,28 @@ void Player::UpdateAttack(float deltaTime)
     );
 
     if (IsKeyPressed(KEY_SPACE) &&
-        attackCooldown <= 0.0f)
+        attackCooldown <= 0)
     {
         attackTimer = ATTACK_DURATION;
         attackCooldown = ATTACK_COOLDOWN;
+
+        ++attackId;
     }
 }
 
 void Player::TakeDamage(int amount)
 {
-    if (amount <= 0 || !IsAlive())
+    if (amount <= 0 ||
+        !IsAlive() ||
+        IsInvulnerable())
+    {
         return;
+    }
 
     health = std::max(0, health - amount);
+
     damageFlashTimer = 0.18f;
+    invulnerabilityTimer = INVULNERABILITY_DURATION;
 }
 
 void Player::Heal(int amount)
@@ -214,8 +229,7 @@ Rectangle Player::GetBounds() const
     return Rectangle{
         position.x - 20,
         position.y - 32,
-        40,
-        60
+        40, 60
     };
 }
 
@@ -272,7 +286,17 @@ bool Player::IsAlive() const
 
 bool Player::IsAttacking() const
 {
-    return attackTimer > 0.0f;
+    return attackTimer > 0;
+}
+
+bool Player::IsInvulnerable() const
+{
+    return invulnerabilityTimer > 0;
+}
+
+std::uint64_t Player::GetAttackId() const
+{
+    return attackId;
 }
 
 void Player::DrawShadow() const
@@ -288,15 +312,15 @@ void Player::DrawShadow() const
 void Player::DrawCharacter() const
 {
     float bob = moving
-        ? std::sin(animationTime * 13.0f) * 2.0f
-        : std::sin(animationTime * 3.0f) * 0.8f;
+        ? std::sin(animationTime * 13) * 2
+        : std::sin(animationTime * 3) * 0.8f;
 
     float x = position.x;
     float y = position.y + bob;
 
     float stride = moving
-        ? std::sin(animationTime * 13.0f) * 5.0f
-        : 0.0f;
+        ? std::sin(animationTime * 13) * 5
+        : 0;
 
     Color armorColor = damageFlashTimer > 0
         ? Theme::DANGER
@@ -422,26 +446,18 @@ void Player::DrawCharacter() const
 
 void Player::DrawSword() const
 {
-    float angle = 0.0f;
-
-    switch (direction)
-    {
-        case Direction::RIGHT: angle = 0; break;
-        case Direction::DOWN: angle = 90; break;
-        case Direction::LEFT: angle = 180; break;
-        case Direction::UP: angle = 270; break;
-    }
+    float angle = DirectionAngle(direction);
 
     if (IsAttacking())
     {
         float progress =
             1.0f - attackTimer / ATTACK_DURATION;
 
-        angle += -65.0f + progress * 130.0f;
+        angle += -65 + progress * 130;
     }
     else
     {
-        angle += 30.0f;
+        angle += 30;
     }
 
     float radians = angle * 0.0174532925f;
@@ -508,32 +524,23 @@ void Player::DrawAttackEffect() const
     if (!IsAttacking())
         return;
 
-    float angle = 0.0f;
-
-    switch (direction)
-    {
-        case Direction::RIGHT: angle = 0; break;
-        case Direction::DOWN: angle = 90; break;
-        case Direction::LEFT: angle = 180; break;
-        case Direction::UP: angle = 270; break;
-    }
-
+    float angle = DirectionAngle(direction);
     float opacity = attackTimer / ATTACK_DURATION;
 
     DrawRing(
         position,
-        42.0f, 68.0f,
-        angle - 65.0f,
-        angle + 65.0f,
+        42, 68,
+        angle - 65,
+        angle + 65,
         32,
         Fade(Theme::ACCENT_GOLD, opacity * 0.25f)
     );
 
     DrawRing(
         position,
-        64.0f, 68.0f,
-        angle - 65.0f,
-        angle + 65.0f,
+        64, 68,
+        angle - 65,
+        angle + 65,
         32,
         Fade(Theme::GOLD_LIGHT, opacity * 0.9f)
     );
@@ -542,6 +549,17 @@ void Player::DrawAttackEffect() const
 void Player::Draw() const
 {
     DrawShadow();
+
+    if (IsInvulnerable())
+    {
+        DrawRing(
+            position,
+            29, 31,
+            0, 360, 32,
+            Fade(Theme::GOLD_LIGHT, 0.35f)
+        );
+    }
+
     DrawAttackEffect();
 
     if (direction == Direction::UP)
