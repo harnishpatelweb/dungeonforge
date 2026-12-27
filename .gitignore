@@ -1,0 +1,30 @@
+
+# Build directories
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# Compiled files
+*.o
+*.obj
+*.out
+*.exe
+*.dSYM/
+*.a
+*.so
+*.dylib
+
+# macOS system files
+.DS_Store
+
+# Editor settings
+.vscode/
+.idea/
+
+# Runtime files
+saves/
+logs/
+*.log
