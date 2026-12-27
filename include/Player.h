@@ -2,6 +2,8 @@
 
 #include "raylib.h"
 
+class Dungeon;
+
 enum class Direction
 {
     DOWN,
@@ -16,7 +18,7 @@ public:
     Player();
 
     void Reset(Vector2 spawnPosition);
-    void Update(float deltaTime, Rectangle arena);
+    void Update(float deltaTime, const Dungeon& dungeon);
     void Draw() const;
 
     void TakeDamage(int amount);
@@ -49,7 +51,7 @@ private:
 
     void UpdateMovement(
         float deltaTime,
-        Rectangle arena
+        const Dungeon& dungeon
     );
 
     void UpdateAttack(float deltaTime);

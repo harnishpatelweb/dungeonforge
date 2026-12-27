@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(DungeonForge VERSION 0.4.0 LANGUAGES CXX)
+project(DungeonForge VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,8 @@ add_executable(DungeonForge
     src/FontManager.cpp
     src/Player.cpp
     src/Gameplay.cpp
+    src/Dungeon.cpp
+    src/LevelSelector.cpp
 )
 
 target_include_directories(DungeonForge PRIVATE include)

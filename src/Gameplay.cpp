@@ -2,6 +2,7 @@
 #include "Config.h"
 #include "Theme.h"
 #include "FontManager.h"
+#include "LevelSelector.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,24 +22,72 @@ namespace
 
         return static_cast<float>(n & 1023u) / 1023.0f;
     }
+
+    Color LevelLight(int level)
+    {
+        switch (level)
+        {
+            case 2:
+                return Color{70, 210, 140, 255};
+
+            case 3:
+                return Color{245, 65, 35, 255};
+
+            default:
+                return Theme::TORCH;
+        }
+    }
+
+    Color LevelStone(int level, int shade)
+    {
+        if (level == 2)
+        {
+            return Color{
+                static_cast<unsigned char>(shade - 5),
+                static_cast<unsigned char>(shade + 7),
+                static_cast<unsigned char>(shade + 2),
+                255
+            };
+        }
+
+        if (level == 3)
+        {
+            return Color{
+                static_cast<unsigned char>(shade + 12),
+                static_cast<unsigned char>(shade - 3),
+                static_cast<unsigned char>(shade),
+                255
+            };
+        }
+
+        return Color{
+            static_cast<unsigned char>(shade),
+            static_cast<unsigned char>(shade + 2),
+            static_cast<unsigned char>(shade + 7),
+            255
+        };
+    }
 }
 
 Gameplay::Gameplay()
-    : arena{60, 130, 1160, 500},
-      elapsedTime(0.0f)
+    : elapsedTime(0.0f)
 {
     Reset();
 }
 
 void Gameplay::Reset()
 {
+    LoadLevel(1);
+}
+
+void Gameplay::LoadLevel(int level)
+{
+    dungeon.LoadLevel(level);
+
     elapsedTime = 0.0f;
 
     player.Reset(
-        Vector2{
-            arena.x + arena.width / 2.0f,
-            arena.y + arena.height / 2.0f
-        }
+        dungeon.GetSpawnPosition()
     );
 }
 
@@ -48,9 +97,18 @@ void Gameplay::Update(float deltaTime)
         deltaTime, 0.0f, 0.05f
     );
 
+    int selectedLevel = LevelSelector::Update(
+        dungeon.GetLevel()
+    );
+
+    if (selectedLevel != dungeon.GetLevel())
+    {
+        LoadLevel(selectedLevel);
+    }
+
     elapsedTime += deltaTime;
 
-    player.Update(deltaTime, arena);
+    player.Update(deltaTime, dungeon);
 }
 
 bool Gameplay::IsPlayerAlive() const
@@ -60,6 +118,10 @@ bool Gameplay::IsPlayerAlive() const
 
 void Gameplay::DrawDungeon() const
 {
+    Rectangle arena = dungeon.GetArena();
+
+    int level = dungeon.GetLevel();
+
     DrawRectangleGradientV(
         0, 0,
         Config::SCREEN_WIDTH,
@@ -80,18 +142,14 @@ void Gameplay::DrawDungeon() const
         Color{15, 16, 21, 255}
     );
 
-    DrawRectangleRec(
-        arena,
-        Theme::FLOOR
-    );
+    DrawRectangleRec(arena, Theme::FLOOR);
 
     int columns =
         static_cast<int>(arena.width) / TILE;
 
-    int rows =
-        static_cast<int>(
-            std::ceil(arena.height / TILE)
-        );
+    int rows = static_cast<int>(
+        std::ceil(arena.height / TILE)
+    );
 
     for (int row = 0; row < rows; ++row)
     {
@@ -110,13 +168,6 @@ void Gameplay::DrawDungeon() const
                     Noise(col, row) * 13
                 );
 
-            Color stone{
-                static_cast<unsigned char>(shade),
-                static_cast<unsigned char>(shade + 2),
-                static_cast<unsigned char>(shade + 7),
-                255
-            };
-
             DrawRectangleRec(
                 Rectangle{
                     x + 1,
@@ -124,14 +175,14 @@ void Gameplay::DrawDungeon() const
                     TILE - 2.0f,
                     tileHeight - 2.0f
                 },
-                stone
+                LevelStone(level, shade)
             );
 
             DrawLineEx(
                 Vector2{x + 3, y + 3},
                 Vector2{x + TILE - 3, y + 3},
                 1.0f,
-                Fade(WHITE, 0.055f)
+                Fade(WHITE, 0.065f)
             );
 
             for (int i = 0; i < 4; ++i)
@@ -163,38 +214,34 @@ void Gameplay::DrawDungeon() const
         }
     }
 
-    // Top and bottom stone walls.
+    Color wallColor = LevelStone(level, 65);
+
     for (int col = 0; col < columns; ++col)
     {
         float x = arena.x + col * TILE;
 
         Rectangle top{
-            x,
-            arena.y - 20,
-            TILE - 2.0f,
-            20
+            x, arena.y - 20,
+            TILE - 2.0f, 20
         };
 
         Rectangle bottom{
-            x,
-            arena.y + arena.height,
-            TILE - 2.0f,
-            20
+            x, arena.y + arena.height,
+            TILE - 2.0f, 20
         };
 
-        DrawRectangleRec(top, Theme::STONE);
-        DrawRectangleRec(bottom, Theme::STONE);
+        DrawRectangleRec(top, wallColor);
+        DrawRectangleRec(bottom, wallColor);
 
         DrawRectangleLinesEx(
-            top, 1.0f, Theme::BACKGROUND
+            top, 1, Theme::BACKGROUND
         );
 
         DrawRectangleLinesEx(
-            bottom, 1.0f, Theme::BACKGROUND
+            bottom, 1, Theme::BACKGROUND
         );
     }
 
-    // Side walls.
     DrawRectangleRec(
         Rectangle{
             arena.x - 20,
@@ -202,7 +249,7 @@ void Gameplay::DrawDungeon() const
             20,
             arena.height
         },
-        Theme::STONE
+        wallColor
     );
 
     DrawRectangleRec(
@@ -212,62 +259,35 @@ void Gameplay::DrawDungeon() const
             20,
             arena.height
         },
-        Theme::STONE
+        wallColor
     );
 
     DrawRectangleLinesEx(
-        outerWall,
-        2.0f,
+        outerWall, 2.0f,
         Theme::GOLD_DARK
     );
 
-    // Soft shadows around the room.
     DrawRectangleGradientV(
         60, 130, 1160, 85,
-        Fade(BLACK, 0.5f),
-        BLANK
+        Fade(BLACK, 0.5f), BLANK
     );
 
     DrawRectangleGradientV(
         60, 545, 1160, 85,
-        BLANK,
-        Fade(BLACK, 0.45f)
+        BLANK, Fade(BLACK, 0.45f)
     );
 
     DrawRectangleGradientH(
         60, 130, 100, 500,
-        Fade(BLACK, 0.45f),
-        BLANK
+        Fade(BLACK, 0.45f), BLANK
     );
 
     DrawRectangleGradientH(
         1120, 130, 100, 500,
-        BLANK,
-        Fade(BLACK, 0.45f)
+        BLANK, Fade(BLACK, 0.45f)
     );
 
-    // Decorative entrance.
-    DrawRectangleRec(
-        Rectangle{590, 110, 100, 22},
-        Color{70, 46, 28, 255}
-    );
-
-    DrawRectangleLinesEx(
-        Rectangle{590, 110, 100, 22},
-        2.0f,
-        Theme::GOLD_DARK
-    );
-
-    for (int i = 0; i < 5; ++i)
-    {
-        DrawRectangle(
-            600 + i * 19,
-            111,
-            3,
-            20,
-            Color{35, 28, 23, 255}
-        );
-    }
+    dungeon.Draw(elapsedTime);
 
     DrawTorch(100, 155);
     DrawTorch(1180, 155);
@@ -277,21 +297,25 @@ void Gameplay::DrawDungeon() const
 
 void Gameplay::DrawTorch(float x, float y) const
 {
+    Color light = LevelLight(
+        dungeon.GetLevel()
+    );
+
     float flicker =
         0.90f +
         std::sin(elapsedTime * 9.0f + x) * 0.08f;
 
     DrawCircleGradient(
         Vector2{x, y},
-        155.0f * flicker,
-        Fade(Theme::TORCH, 0.20f),
+        175.0f * flicker,
+        Fade(light, 0.25f),
         BLANK
     );
 
     DrawCircleGradient(
         Vector2{x, y},
-        55.0f * flicker,
-        Fade(Theme::GOLD_LIGHT, 0.25f),
+        65.0f * flicker,
+        Fade(light, 0.30f),
         BLANK
     );
 
@@ -314,14 +338,14 @@ void Gameplay::DrawTorch(float x, float y) const
         static_cast<int>(x + sway),
         static_cast<int>(y - 12),
         8, 16 * flicker,
-        Color{240, 100, 20, 255}
+        light
     );
 
     DrawEllipse(
         static_cast<int>(x),
         static_cast<int>(y - 7),
         4, 10 * flicker,
-        Color{255, 226, 139, 255}
+        Color{255, 235, 180, 255}
     );
 }
 
@@ -343,12 +367,10 @@ void Gameplay::DrawHUD() const
         FontManager::Title(),
         "DUNGEONFORGE",
         Vector2{30, 10},
-        24,
-        1.0f,
+        24, 1.0f,
         Theme::ACCENT_GOLD
     );
 
-    // Player health bar.
     Rectangle healthBar{30, 45, 260, 25};
 
     float healthRatio =
@@ -376,8 +398,7 @@ void Gameplay::DrawHUD() const
     }
 
     DrawRectangleLinesEx(
-        healthBar,
-        2.0f,
+        healthBar, 2,
         Theme::GOLD_DARK
     );
 
@@ -392,29 +413,30 @@ void Gameplay::DrawHUD() const
     );
 
     FontManager::DrawCentered(
-        "The Forgotten Dungeon",
+        dungeon.GetName(),
         640, 12, 30,
         Theme::ACCENT_GOLD,
         true
     );
 
     FontManager::DrawCentered(
-        "LEVEL 01  |  TRAINING GROUNDS",
-        640, 52, 17,
+        TextFormat(
+            "LEVEL %02d / %02d",
+            dungeon.GetLevel(),
+            Config::TOTAL_LEVELS
+        ),
+        640, 52, 18,
         Theme::TEXT_SECONDARY
     );
 
-    // Coin display.
     DrawCircleV(
         Vector2{1085, 29},
-        12,
-        Theme::GOLD_DARK
+        12, Theme::GOLD_DARK
     );
 
     DrawCircleV(
         Vector2{1085, 29},
-        9,
-        Theme::ACCENT_GOLD
+        9, Theme::ACCENT_GOLD
     );
 
     FontManager::Draw(
@@ -428,6 +450,18 @@ void Gameplay::DrawHUD() const
         1107, 48, 16,
         Theme::TEXT_SECONDARY
     );
+
+    const char* exitStatus = dungeon.IsExitUnlocked()
+        ? "EXIT OPEN"
+        : "EXIT LOCKED";
+
+    FontManager::Draw(
+        exitStatus,
+        900, 52, 16,
+        dungeon.IsExitUnlocked()
+            ? Theme::SUCCESS
+            : Theme::GOLD_LIGHT
+    );
 }
 
 void Gameplay::DrawFooter() const
@@ -440,25 +474,18 @@ void Gameplay::DrawFooter() const
 
     FontManager::Draw(
         "Space - Attack",
-        300, 675, 17,
+        275, 675, 17,
         Theme::TEXT_SECONDARY
     );
 
     FontManager::Draw(
         "Esc - Pause",
-        500, 675, 17,
+        450, 675, 17,
         Theme::TEXT_SECONDARY
     );
 
-    const char* status = player.IsAttacking()
-        ? "ATTACKING"
-        : "TRAINING GROUNDS";
-
-    FontManager::Draw(
-        status,
-        1240 - FontManager::Measure(status, 17),
-        675, 17,
-        Theme::GOLD_LIGHT
+    LevelSelector::Draw(
+        dungeon.GetLevel()
     );
 }
 

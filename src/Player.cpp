@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "Dungeon.h"
 #include "Config.h"
 #include "Theme.h"
 
@@ -7,7 +8,6 @@
 
 namespace
 {
-    constexpr float PLAYER_RADIUS = 19.0f;
     constexpr float ATTACK_DURATION = 0.22f;
     constexpr float ATTACK_COOLDOWN = 0.42f;
 
@@ -20,7 +20,7 @@ namespace
 }
 
 Player::Player()
-    : position{640.0f, 380.0f},
+    : position{640.0f, 560.0f},
       direction(Direction::DOWN),
       speed(Config::PLAYER_SPEED),
       animationTime(0.0f),
@@ -50,7 +50,7 @@ void Player::Reset(Vector2 spawnPosition)
 
 void Player::Update(
     float deltaTime,
-    Rectangle arena)
+    const Dungeon& dungeon)
 {
     if (!IsAlive())
     {
@@ -66,7 +66,7 @@ void Player::Update(
         damageFlashTimer - deltaTime
     );
 
-    UpdateMovement(deltaTime, arena);
+    UpdateMovement(deltaTime, dungeon);
     UpdateAttack(deltaTime);
 
     animationTime += deltaTime;
@@ -74,97 +74,109 @@ void Player::Update(
 
 void Player::UpdateMovement(
     float deltaTime,
-    Rectangle arena)
+    const Dungeon& dungeon)
 {
     Vector2 movement{0.0f, 0.0f};
 
-    if (IsKeyDown(KEY_W) ||
-        IsKeyDown(KEY_UP))
-    {
+    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))
         movement.y -= 1.0f;
-    }
 
-    if (IsKeyDown(KEY_S) ||
-        IsKeyDown(KEY_DOWN))
-    {
+    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))
         movement.y += 1.0f;
-    }
 
-    if (IsKeyDown(KEY_A) ||
-        IsKeyDown(KEY_LEFT))
-    {
+    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))
         movement.x -= 1.0f;
-    }
 
-    if (IsKeyDown(KEY_D) ||
-        IsKeyDown(KEY_RIGHT))
-    {
+    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))
         movement.x += 1.0f;
-    }
 
     float length = std::sqrt(
         movement.x * movement.x +
         movement.y * movement.y
     );
 
-    moving = length > 0.0f;
+    moving = false;
 
-    if (moving)
+    if (length <= 0.0f)
     {
-        movement.x /= length;
-        movement.y /= length;
-
-        if (!IsAttacking())
-        {
-            if (std::abs(movement.x) >
-                std::abs(movement.y))
-            {
-                direction = movement.x > 0
-                    ? Direction::RIGHT
-                    : Direction::LEFT;
-            }
-            else
-            {
-                direction = movement.y > 0
-                    ? Direction::DOWN
-                    : Direction::UP;
-            }
-        }
-
-        float movementSpeed = IsAttacking()
-            ? speed * 0.55f
-            : speed;
-
-        position.x +=
-            movement.x * movementSpeed * deltaTime;
-
-        position.y +=
-            movement.y * movementSpeed * deltaTime;
+        return;
     }
+
+    movement.x /= length;
+    movement.y /= length;
+
+    if (!IsAttacking())
+    {
+        if (std::abs(movement.x) >
+            std::abs(movement.y))
+        {
+            direction = movement.x > 0
+                ? Direction::RIGHT
+                : Direction::LEFT;
+        }
+        else
+        {
+            direction = movement.y > 0
+                ? Direction::DOWN
+                : Direction::UP;
+        }
+    }
+
+    float movementSpeed = IsAttacking()
+        ? speed * 0.55f
+        : speed;
+
+    Rectangle arena = dungeon.GetArena();
+
+    Vector2 originalPosition = position;
+
+    // Resolve horizontal movement independently.
+    float oldX = position.x;
+
+    position.x +=
+        movement.x * movementSpeed * deltaTime;
 
     position.x = std::clamp(
         position.x,
-        arena.x + PLAYER_RADIUS,
-        arena.x + arena.width - PLAYER_RADIUS
+        arena.x + 26.0f,
+        arena.x + arena.width - 26.0f
     );
+
+    if (dungeon.Collides(GetBounds()))
+    {
+        position.x = oldX;
+    }
+
+    // Resolve vertical movement independently.
+    float oldY = position.y;
+
+    position.y +=
+        movement.y * movementSpeed * deltaTime;
 
     position.y = std::clamp(
         position.y,
-        arena.y + PLAYER_RADIUS + 20.0f,
-        arena.y + arena.height - PLAYER_RADIUS
+        arena.y + 38.0f,
+        arena.y + arena.height - 34.0f
     );
+
+    if (dungeon.Collides(GetBounds()))
+    {
+        position.y = oldY;
+    }
+
+    moving =
+        std::abs(position.x - originalPosition.x) > 0.01f ||
+        std::abs(position.y - originalPosition.y) > 0.01f;
 }
 
 void Player::UpdateAttack(float deltaTime)
 {
     attackTimer = std::max(
-        0.0f,
-        attackTimer - deltaTime
+        0.0f, attackTimer - deltaTime
     );
 
     attackCooldown = std::max(
-        0.0f,
-        attackCooldown - deltaTime
+        0.0f, attackCooldown - deltaTime
     );
 
     if (IsKeyPressed(KEY_SPACE) &&
@@ -178,9 +190,7 @@ void Player::UpdateAttack(float deltaTime)
 void Player::TakeDamage(int amount)
 {
     if (amount <= 0 || !IsAlive())
-    {
         return;
-    }
 
     health = std::max(0, health - amount);
     damageFlashTimer = 0.18f;
@@ -189,14 +199,9 @@ void Player::TakeDamage(int amount)
 void Player::Heal(int amount)
 {
     if (amount <= 0 || !IsAlive())
-    {
         return;
-    }
 
-    health = std::min(
-        maxHealth,
-        health + amount
-    );
+    health += std::min(amount, maxHealth - health);
 }
 
 Vector2 Player::GetPosition() const
@@ -207,10 +212,10 @@ Vector2 Player::GetPosition() const
 Rectangle Player::GetBounds() const
 {
     return Rectangle{
-        position.x - 17,
-        position.y - 20,
-        34,
-        38
+        position.x - 20,
+        position.y - 32,
+        40,
+        60
     };
 }
 
@@ -297,7 +302,6 @@ void Player::DrawCharacter() const
         ? Theme::DANGER
         : ARMOR;
 
-    // Cape.
     DrawRectangleRounded(
         Rectangle{x - 18, y - 6, 36, 34},
         0.35f, 6, CAPE
@@ -308,7 +312,6 @@ void Player::DrawCharacter() const
         CAPE_LIGHT
     );
 
-    // Boots and walking animation.
     DrawRectangleRounded(
         Rectangle{x - 13, y + 13 + stride, 10, 14},
         0.2f, 4, ARMOR_DARK
@@ -319,7 +322,6 @@ void Player::DrawCharacter() const
         0.2f, 4, ARMOR_DARK
     );
 
-    // Torso.
     DrawRectangleRounded(
         Rectangle{x - 15, y - 12, 30, 31},
         0.25f, 6, armorColor
@@ -330,7 +332,6 @@ void Player::DrawCharacter() const
         0.2f, 4, ARMOR_LIGHT
     );
 
-    // Shoulder armor.
     DrawCircleV(
         Vector2{x - 17, y - 6},
         9, ARMOR_DARK
@@ -351,7 +352,6 @@ void Player::DrawCharacter() const
         7, armorColor
     );
 
-    // Belt.
     DrawRectangleRec(
         Rectangle{x - 15, y + 10, 30, 5},
         LEATHER
@@ -362,13 +362,11 @@ void Player::DrawCharacter() const
         Theme::ACCENT_GOLD
     );
 
-    // Helmet outline.
     DrawRectangleRounded(
         Rectangle{x - 15, y - 36, 30, 29},
         0.45f, 8, ARMOR_DARK
     );
 
-    // Helmet surface.
     DrawRectangleRounded(
         Rectangle{x - 13, y - 35, 26, 25},
         0.4f, 8, armorColor
@@ -379,7 +377,6 @@ void Player::DrawCharacter() const
         0.3f, 4, ARMOR_LIGHT
     );
 
-    // Directional helmet visor.
     switch (direction)
     {
         case Direction::DOWN:
@@ -416,7 +413,6 @@ void Player::DrawCharacter() const
             break;
     }
 
-    // Golden chest emblem.
     DrawPoly(
         Vector2{x, y + 1},
         4, 4, 0,
@@ -430,21 +426,10 @@ void Player::DrawSword() const
 
     switch (direction)
     {
-        case Direction::RIGHT:
-            angle = 0.0f;
-            break;
-
-        case Direction::DOWN:
-            angle = 90.0f;
-            break;
-
-        case Direction::LEFT:
-            angle = 180.0f;
-            break;
-
-        case Direction::UP:
-            angle = 270.0f;
-            break;
+        case Direction::RIGHT: angle = 0; break;
+        case Direction::DOWN: angle = 90; break;
+        case Direction::LEFT: angle = 180; break;
+        case Direction::UP: angle = 270; break;
     }
 
     if (IsAttacking())
@@ -459,9 +444,7 @@ void Player::DrawSword() const
         angle += 30.0f;
     }
 
-    constexpr float DEG_TO_RAD = 0.0174532925f;
-
-    float radians = angle * DEG_TO_RAD;
+    float radians = angle * 0.0174532925f;
 
     Vector2 forward{
         std::cos(radians),
@@ -483,16 +466,9 @@ void Player::DrawSword() const
         hand.y + forward.y * 38
     };
 
-    // Sword blade.
-    DrawLineEx(
-        hand, tip, 8, ARMOR_DARK
-    );
+    DrawLineEx(hand, tip, 8, ARMOR_DARK);
+    DrawLineEx(hand, tip, 5, ARMOR_LIGHT);
 
-    DrawLineEx(
-        hand, tip, 5, ARMOR_LIGHT
-    );
-
-    // Blade highlight.
     DrawLineEx(
         Vector2{
             hand.x + perpendicular.x * 1.5f,
@@ -505,7 +481,6 @@ void Player::DrawSword() const
         1.5f, WHITE
     );
 
-    // Golden crossguard.
     DrawLineEx(
         Vector2{
             hand.x - perpendicular.x * 9,
@@ -518,7 +493,6 @@ void Player::DrawSword() const
         5, Theme::ACCENT_GOLD
     );
 
-    // Handle.
     DrawLineEx(
         hand,
         Vector2{
@@ -532,9 +506,7 @@ void Player::DrawSword() const
 void Player::DrawAttackEffect() const
 {
     if (!IsAttacking())
-    {
         return;
-    }
 
     float angle = 0.0f;
 
@@ -546,15 +518,11 @@ void Player::DrawAttackEffect() const
         case Direction::UP: angle = 270; break;
     }
 
-    float progress =
-        1.0f - attackTimer / ATTACK_DURATION;
-
-    float opacity = 1.0f - progress;
+    float opacity = attackTimer / ATTACK_DURATION;
 
     DrawRing(
         position,
-        42.0f,
-        68.0f,
+        42.0f, 68.0f,
         angle - 65.0f,
         angle + 65.0f,
         32,
@@ -563,8 +531,7 @@ void Player::DrawAttackEffect() const
 
     DrawRing(
         position,
-        64.0f,
-        68.0f,
+        64.0f, 68.0f,
         angle - 65.0f,
         angle + 65.0f,
         32,

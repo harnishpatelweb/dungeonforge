@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Player.h"
+#include "Dungeon.h"
 #include "raylib.h"
 
 class Gameplay
@@ -9,6 +10,8 @@ public:
     Gameplay();
 
     void Reset();
+    void LoadLevel(int level);
+
     void Update(float deltaTime);
     void Draw() const;
 
@@ -16,8 +19,8 @@ public:
 
 private:
     Player player;
+    Dungeon dungeon;
 
-    Rectangle arena;
     float elapsedTime;
 
     void DrawDungeon() const;

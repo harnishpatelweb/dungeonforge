@@ -1,0 +1,687 @@
+#include "Dungeon.h"
+#include "Config.h"
+#include "Theme.h"
+#include "FontManager.h"
+
+#include <algorithm>
+#include <cmath>
+
+Dungeon::Dungeon()
+    : currentLevel(1),
+      arena{60, 130, 1160, 500},
+      exitBounds{590, 130, 100, 30},
+      spawnPosition{640, 560},
+      exitUnlocked(false)
+{
+    LoadLevel(1);
+}
+
+void Dungeon::LoadLevel(int level)
+{
+    currentLevel = std::clamp(
+        level, 1, Config::TOTAL_LEVELS
+    );
+
+    obstacles.clear();
+
+    exitUnlocked = false;
+
+    switch (currentLevel)
+    {
+        case 1:
+            BuildLevelOne();
+            break;
+
+        case 2:
+            BuildLevelTwo();
+            break;
+
+        case 3:
+            BuildLevelThree();
+            break;
+    }
+}
+
+void Dungeon::AddObstacle(
+    float x,
+    float y,
+    float width,
+    float height,
+    ObstacleType type)
+{
+    obstacles.push_back(
+        Obstacle{
+            Rectangle{x, y, width, height},
+            type
+        }
+    );
+}
+
+void Dungeon::BuildLevelOne()
+{
+    spawnPosition = {640, 560};
+
+    exitBounds = {590, 130, 100, 30};
+
+    // Upper stone walls.
+    AddObstacle(
+        260, 210, 220, 40,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        800, 210, 220, 40,
+        ObstacleType::WALL
+    );
+
+    // Lower stone walls.
+    AddObstacle(
+        260, 440, 220, 40,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        800, 440, 220, 40,
+        ObstacleType::WALL
+    );
+
+    // Central pillars.
+    AddObstacle(
+        480, 320, 48, 48,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        752, 320, 48, 48,
+        ObstacleType::PILLAR
+    );
+
+    // Wooden crates.
+    AddObstacle(
+        120, 210, 44, 44,
+        ObstacleType::CRATE
+    );
+
+    AddObstacle(
+        168, 210, 44, 44,
+        ObstacleType::CRATE
+    );
+
+    AddObstacle(
+        1070, 490, 44, 44,
+        ObstacleType::CRATE
+    );
+
+    // Barrels.
+    AddObstacle(
+        135, 520, 38, 44,
+        ObstacleType::BARREL
+    );
+
+    AddObstacle(
+        1080, 180, 38, 44,
+        ObstacleType::BARREL
+    );
+}
+
+void Dungeon::BuildLevelTwo()
+{
+    spawnPosition = {150, 550};
+
+    exitBounds = {1090, 130, 100, 30};
+
+    AddObstacle(
+        280, 130, 40, 300,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        500, 330, 40, 300,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        740, 130, 40, 300,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        960, 330, 40, 300,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        390, 210, 48, 48,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        620, 480, 48, 48,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        850, 210, 48, 48,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        110, 180, 44, 44,
+        ObstacleType::CRATE
+    );
+
+    AddObstacle(
+        1100, 530, 38, 44,
+        ObstacleType::BARREL
+    );
+}
+
+void Dungeon::BuildLevelThree()
+{
+    spawnPosition = {640, 560};
+
+    exitBounds = {590, 130, 100, 30};
+
+    AddObstacle(
+        180, 210, 120, 40,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        980, 210, 120, 40,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        180, 480, 120, 40,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        980, 480, 120, 40,
+        ObstacleType::WALL
+    );
+
+    AddObstacle(
+        350, 240, 60, 60,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        870, 240, 60, 60,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        350, 450, 60, 60,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        870, 450, 60, 60,
+        ObstacleType::PILLAR
+    );
+
+    AddObstacle(
+        120, 350, 44, 44,
+        ObstacleType::CRATE
+    );
+
+    AddObstacle(
+        1110, 350, 44, 44,
+        ObstacleType::CRATE
+    );
+}
+
+bool Dungeon::Collides(Rectangle bounds) const
+{
+    for (const Obstacle& obstacle : obstacles)
+    {
+        if (CheckCollisionRecs(
+            bounds,
+            obstacle.bounds))
+        {
+            return true;
+        }
+    }
+
+    if (!exitUnlocked &&
+        CheckCollisionRecs(bounds, exitBounds))
+    {
+        return true;
+    }
+
+    return false;
+}
+
+int Dungeon::GetLevel() const
+{
+    return currentLevel;
+}
+
+const char* Dungeon::GetName() const
+{
+    switch (currentLevel)
+    {
+        case 1:
+            return "The Forgotten Dungeon";
+
+        case 2:
+            return "The Hollow Crypt";
+
+        case 3:
+            return "The Infernal Sanctum";
+
+        default:
+            return "Unknown Dungeon";
+    }
+}
+
+Vector2 Dungeon::GetSpawnPosition() const
+{
+    return spawnPosition;
+}
+
+Rectangle Dungeon::GetExitBounds() const
+{
+    return exitBounds;
+}
+
+Rectangle Dungeon::GetArena() const
+{
+    return arena;
+}
+
+const std::vector<Obstacle>&
+Dungeon::GetObstacles() const
+{
+    return obstacles;
+}
+
+void Dungeon::SetExitUnlocked(bool unlocked)
+{
+    exitUnlocked = unlocked;
+}
+
+bool Dungeon::IsExitUnlocked() const
+{
+    return exitUnlocked;
+}
+
+void Dungeon::DrawWall(Rectangle bounds) const
+{
+    DrawRectangleRec(
+        Rectangle{
+            bounds.x + 5,
+            bounds.y + 7,
+            bounds.width,
+            bounds.height
+        },
+        Fade(BLACK, 0.45f)
+    );
+
+    Color stone = {69, 72, 83, 255};
+
+    if (currentLevel == 2)
+    {
+        stone = Color{53, 72, 66, 255};
+    }
+    else if (currentLevel == 3)
+    {
+        stone = Color{83, 57, 57, 255};
+    }
+
+    DrawRectangleRec(bounds, stone);
+
+    DrawRectangleGradientV(
+        static_cast<int>(bounds.x),
+        static_cast<int>(bounds.y),
+        static_cast<int>(bounds.width),
+        static_cast<int>(bounds.height),
+        Fade(WHITE, 0.12f),
+        Fade(BLACK, 0.35f)
+    );
+
+    constexpr float brickWidth = 40;
+    constexpr float brickHeight = 20;
+
+    for (float y = bounds.y;
+         y < bounds.y + bounds.height;
+         y += brickHeight)
+    {
+        DrawLineEx(
+            Vector2{bounds.x, y},
+            Vector2{
+                bounds.x + bounds.width,
+                y
+            },
+            2,
+            Fade(BLACK, 0.5f)
+        );
+
+        for (float x = bounds.x;
+             x < bounds.x + bounds.width;
+             x += brickWidth)
+        {
+            DrawLineEx(
+                Vector2{x, y},
+                Vector2{
+                    x,
+                    std::min(
+                        y + brickHeight,
+                        bounds.y + bounds.height
+                    )
+                },
+                2,
+                Fade(BLACK, 0.5f)
+            );
+        }
+    }
+
+    DrawRectangleLinesEx(
+        bounds, 2,
+        Theme::BACKGROUND
+    );
+
+    DrawLineEx(
+        Vector2{bounds.x + 2, bounds.y + 2},
+        Vector2{
+            bounds.x + bounds.width - 2,
+            bounds.y + 2
+        },
+        2,
+        Fade(WHITE, 0.13f)
+    );
+}
+
+void Dungeon::DrawPillar(Rectangle bounds) const
+{
+    DrawRectangleRec(
+        Rectangle{
+            bounds.x + 6,
+            bounds.y + 8,
+            bounds.width,
+            bounds.height
+        },
+        Fade(BLACK, 0.5f)
+    );
+
+    DrawRectangleRec(
+        bounds,
+        Color{55, 58, 68, 255}
+    );
+
+    DrawRectangleLinesEx(
+        bounds, 2,
+        Theme::BACKGROUND
+    );
+
+    Rectangle inner{
+        bounds.x + 6,
+        bounds.y + 6,
+        bounds.width - 12,
+        bounds.height - 12
+    };
+
+    DrawRectangleGradientV(
+        static_cast<int>(inner.x),
+        static_cast<int>(inner.y),
+        static_cast<int>(inner.width),
+        static_cast<int>(inner.height),
+        Color{105, 108, 119, 255},
+        Color{53, 56, 65, 255}
+    );
+
+    DrawRectangleLinesEx(
+        inner, 2,
+        Fade(BLACK, 0.4f)
+    );
+
+    DrawPoly(
+        Vector2{
+            bounds.x + bounds.width / 2,
+            bounds.y + bounds.height / 2
+        },
+        4,
+        8,
+        0,
+        Theme::GOLD_DARK
+    );
+}
+
+void Dungeon::DrawCrate(Rectangle bounds) const
+{
+    DrawRectangleRec(
+        Rectangle{
+            bounds.x + 4,
+            bounds.y + 5,
+            bounds.width,
+            bounds.height
+        },
+        Fade(BLACK, 0.45f)
+    );
+
+    DrawRectangleRec(
+        bounds,
+        Color{112, 73, 40, 255}
+    );
+
+    for (float x = bounds.x + 8;
+         x < bounds.x + bounds.width;
+         x += 9)
+    {
+        DrawLineEx(
+            Vector2{x, bounds.y},
+            Vector2{
+                x,
+                bounds.y + bounds.height
+            },
+            2,
+            Color{73, 45, 28, 255}
+        );
+    }
+
+    DrawRectangleLinesEx(
+        bounds,
+        4,
+        Color{66, 41, 25, 255}
+    );
+
+    DrawLineEx(
+        Vector2{
+            bounds.x + 4,
+            bounds.y + 4
+        },
+        Vector2{
+            bounds.x + bounds.width - 4,
+            bounds.y + bounds.height - 4
+        },
+        6,
+        Color{151, 102, 58, 255}
+    );
+
+    DrawLineEx(
+        Vector2{
+            bounds.x + bounds.width - 4,
+            bounds.y + 4
+        },
+        Vector2{
+            bounds.x + 4,
+            bounds.y + bounds.height - 4
+        },
+        6,
+        Color{151, 102, 58, 255}
+    );
+}
+
+void Dungeon::DrawBarrel(Rectangle bounds) const
+{
+    float x = bounds.x + bounds.width / 2;
+    float y = bounds.y + bounds.height / 2;
+
+    DrawEllipse(
+        static_cast<int>(x + 4),
+        static_cast<int>(y + 5),
+        bounds.width / 2,
+        bounds.height / 2,
+        Fade(BLACK, 0.45f)
+    );
+
+    DrawEllipse(
+        static_cast<int>(x),
+        static_cast<int>(y),
+        bounds.width / 2,
+        bounds.height / 2,
+        Color{117, 75, 39, 255}
+    );
+
+    for (int i = -2; i <= 2; ++i)
+    {
+        DrawLineEx(
+            Vector2{x + i * 5.0f, y - 16},
+            Vector2{x + i * 5.0f, y + 16},
+            1.5f,
+            Color{78, 48, 27, 255}
+        );
+    }
+
+    DrawRectangleRec(
+        Rectangle{x - 18, y - 11, 36, 5},
+        Color{58, 61, 67, 255}
+    );
+
+    DrawRectangleRec(
+        Rectangle{x - 18, y + 8, 36, 5},
+        Color{58, 61, 67, 255}
+    );
+
+    DrawEllipseLines(
+        static_cast<int>(x),
+        static_cast<int>(y),
+        bounds.width / 2,
+        bounds.height / 2,
+        Color{48, 32, 23, 255}
+    );
+}
+
+void Dungeon::DrawObstacle(
+    const Obstacle& obstacle) const
+{
+    switch (obstacle.type)
+    {
+        case ObstacleType::WALL:
+            DrawWall(obstacle.bounds);
+            break;
+
+        case ObstacleType::PILLAR:
+            DrawPillar(obstacle.bounds);
+            break;
+
+        case ObstacleType::CRATE:
+            DrawCrate(obstacle.bounds);
+            break;
+
+        case ObstacleType::BARREL:
+            DrawBarrel(obstacle.bounds);
+            break;
+    }
+}
+
+void Dungeon::DrawExit(float elapsedTime) const
+{
+    Vector2 center{
+        exitBounds.x + exitBounds.width / 2,
+        exitBounds.y + exitBounds.height / 2
+    };
+
+    Color doorColor = exitUnlocked
+        ? Color{42, 83, 59, 255}
+        : Color{86, 55, 31, 255};
+
+    if (exitUnlocked)
+    {
+        float pulse =
+            0.20f +
+            std::sin(elapsedTime * 3) * 0.07f;
+
+        DrawCircleGradient(
+            center,
+            90,
+            Fade(Theme::SUCCESS, pulse),
+            BLANK
+        );
+    }
+
+    DrawRectangleRec(
+        exitBounds,
+        doorColor
+    );
+
+    DrawRectangleLinesEx(
+        exitBounds,
+        3,
+        Theme::GOLD_DARK
+    );
+
+    for (int i = 1; i < 5; ++i)
+    {
+        float x = exitBounds.x +
+            i * exitBounds.width / 5;
+
+        DrawLineEx(
+            Vector2{x, exitBounds.y},
+            Vector2{
+                x,
+                exitBounds.y + exitBounds.height
+            },
+            3,
+            Fade(BLACK, 0.5f)
+        );
+    }
+
+    if (!exitUnlocked)
+    {
+        DrawRectangleRounded(
+            Rectangle{
+                center.x - 8,
+                center.y - 4,
+                16, 13
+            },
+            0.2f,
+            4,
+            Theme::ACCENT_GOLD
+        );
+
+        DrawCircleV(
+            Vector2{center.x, center.y - 5},
+            5,
+            Theme::GOLD_DARK
+        );
+
+        DrawCircleV(
+            Vector2{center.x, center.y + 2},
+            2,
+            Theme::BACKGROUND
+        );
+    }
+
+    FontManager::DrawCentered(
+        exitUnlocked ? "EXIT OPEN" : "LOCKED",
+        center.x,
+        exitBounds.y + exitBounds.height + 7,
+        14,
+        exitUnlocked
+            ? Theme::SUCCESS
+            : Theme::GOLD_LIGHT
+    );
+}
+
+void Dungeon::Draw(float elapsedTime) const
+{
+    for (const Obstacle& obstacle : obstacles)
+    {
+        DrawObstacle(obstacle);
+    }
+
+    DrawExit(elapsedTime);
+}
