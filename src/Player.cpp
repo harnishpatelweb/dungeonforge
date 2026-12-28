@@ -595,25 +595,100 @@ void Player::DrawAttackEffect() const
     if (!IsAttacking())
         return;
 
-    float angle = DirectionAngle(direction);
-    float opacity = attackTimer / ATTACK_DURATION;
-
-    DrawRing(
-        position,
-        42, 68,
-        angle - 65,
-        angle + 65,
-        32,
-        Fade(Theme::ACCENT_GOLD, opacity * 0.25f)
+    float progress = std::clamp(
+        1.0f - attackTimer / ATTACK_DURATION,
+        0.0f, 1.0f
     );
 
-    DrawRing(
-        position,
-        64, 68,
-        angle - 65,
-        angle + 65,
-        32,
-        Fade(Theme::GOLD_LIGHT, opacity * 0.9f)
+    float opacity = std::clamp(
+        attackTimer / ATTACK_DURATION,
+        0.0f, 1.0f
+    );
+
+    float directionAngle =
+        DirectionAngle(direction);
+
+    float swingAngle =
+        directionAngle - 65 +
+        progress * 130;
+
+    float trailStart = std::max(
+        directionAngle - 65,
+        swingAngle - 85
+    );
+
+    Color trail = Theme::ACCENT_GOLD;
+    Color highlight = Theme::GOLD_LIGHT;
+
+    if (equipment.sword == SwordTier::STEEL)
+    {
+        trail = Color{145, 184, 223, 255};
+        highlight = Color{225, 240, 255, 255};
+    }
+    else if (
+        equipment.sword == SwordTier::ENCHANTED
+    )
+    {
+        trail = Color{180, 125, 245, 255};
+        highlight = Color{230, 205, 255, 255};
+    }
+
+    if (swingAngle > trailStart)
+    {
+        DrawRing(
+            position,
+            36, 76,
+            trailStart,
+            swingAngle,
+            40,
+            Fade(trail, opacity * 0.12f)
+        );
+
+        DrawRing(
+            position,
+            46, 68,
+            trailStart,
+            swingAngle,
+            40,
+            Fade(trail, opacity * 0.35f)
+        );
+
+        DrawRing(
+            position,
+            61, 68,
+            trailStart,
+            swingAngle,
+            40,
+            Fade(trail, opacity * 0.75f)
+        );
+
+        DrawRing(
+            position,
+            65, 68,
+            trailStart,
+            swingAngle,
+            40,
+            Fade(highlight, opacity)
+        );
+    }
+
+    float radians =
+        swingAngle * 0.0174532925f;
+
+    Vector2 tip{
+        position.x + std::cos(radians) * 66,
+        position.y + std::sin(radians) * 66
+    };
+
+    DrawCircleGradient(
+        tip, 16,
+        Fade(highlight, opacity * 0.30f),
+        BLANK
+    );
+
+    DrawCircleV(
+        tip, 2.5f,
+        Fade(highlight, opacity)
     );
 }
 

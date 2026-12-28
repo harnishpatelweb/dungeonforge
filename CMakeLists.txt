@@ -29,6 +29,10 @@ add_executable(DungeonForge
     src/Merchant.cpp
     src/MerchantUI.cpp
     src/FallenKing.cpp
+    src/AudioManager.cpp
+    src/ParticleSystem.cpp
+    src/VisualEffects.cpp
+    src/Preferences.cpp
 )
 
 target_include_directories(DungeonForge PRIVATE include)
@@ -138,4 +142,27 @@ target_compile_options(
 add_test(
     NAME BossCombatValidation
     COMMAND BossValidation
+)
+
+
+# Automated settings persistence validation
+add_executable(PreferencesValidation
+    tests/PreferencesValidation.cpp
+    src/Preferences.cpp
+)
+
+target_include_directories(
+    PreferencesValidation PRIVATE include
+)
+
+target_compile_options(
+    PreferencesValidation PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+add_test(
+    NAME PreferencesPersistenceValidation
+    COMMAND PreferencesValidation
 )

@@ -1,3 +1,6 @@
+#include "AudioManager.h"
+#include "ParticleSystem.h"
+#include "VisualEffects.h"
 #include "LevelData.h"
 #include "Gameplay.h"
 #include "MerchantUI.h"
@@ -161,6 +164,11 @@ void Gameplay::InitializeLevel()
     combat.Reset(dungeon);
     items.Reset(dungeon);
     hazards.Reset(dungeon);
+
+    ParticleSystem::Reset();
+
+    VisualEffects::Reset();
+    VisualEffects::StartTransition();
 
     LevelSelector::Reset();
 }
@@ -382,13 +390,34 @@ void Gameplay::Update(float deltaTime)
 
     elapsedTime += deltaTime;
 
+    ParticleSystem::Update(deltaTime);
+    VisualEffects::Update(deltaTime);
+
     player.SetOnIce(
         hazards.IsOnIce(player.GetPosition())
     );
 
+    auto previousAttackId = player.GetAttackId();
+
     player.Update(deltaTime, dungeon);
 
+    if (player.GetAttackId() != previousAttackId)
+    {
+        AudioManager::Play(SoundEffect::SWORD);
+    }
+
+    int healthBeforeHazards = player.GetHealth();
+
     hazards.Update(deltaTime, player);
+
+    if (player.GetHealth() < healthBeforeHazards)
+    {
+        AudioManager::Play(SoundEffect::HURT);
+
+        ParticleSystem::PlayerHurt(
+            player.GetPosition()
+        );
+    }
 
     if (!player.IsAlive())
         return;
@@ -405,12 +434,59 @@ void Gameplay::Update(float deltaTime)
     bool enemiesDefeated =
         combat.GetRemainingEnemies() == 0;
 
+    int previousChests =
+        items.GetChestsOpened();
+
+    int previousItemGold = items.GetCoins();
+    int previousItemHealth = player.GetHealth();
+    bool previouslyHadKey = items.HasKey();
+
     items.Update(
         deltaTime,
         player,
         dungeon,
         enemiesDefeated
     );
+
+    if (items.GetChestsOpened() > previousChests)
+    {
+        AudioManager::Play(
+            SoundEffect::CHEST
+        );
+
+        ParticleSystem::Burst(
+            player.GetPosition(),
+            Color{255, 215, 125, 255},
+            30, 110, 0.9f, 4
+        );
+    }
+
+    if (items.GetCoins() > previousItemGold)
+    {
+        AudioManager::Play(SoundEffect::COIN);
+
+        ParticleSystem::GoldCollected(
+            player.GetPosition()
+        );
+    }
+
+    if (player.GetHealth() > previousItemHealth)
+    {
+        AudioManager::Play(SoundEffect::HEAL);
+
+        ParticleSystem::Healing(
+            player.GetPosition()
+        );
+    }
+
+    if (!previouslyHadKey && items.HasKey())
+    {
+        AudioManager::Play(SoundEffect::UNLOCK);
+
+        ParticleSystem::KeyCollected(
+            player.GetPosition()
+        );
+    }
 
     dungeon.SetExitUnlocked(
         enemiesDefeated && items.HasKey()
@@ -1281,12 +1357,18 @@ void Gameplay::Draw() const
         return;
     }
 
+    BeginMode2D(
+        VisualEffects::GetCamera()
+    );
+
     DrawDungeon();
 
     items.Draw();
 
     player.Draw();
     combat.Draw();
+
+    ParticleSystem::Draw();
 
     items.DrawInteractionPrompt(
         player,
@@ -1298,6 +1380,8 @@ void Gameplay::Draw() const
     hazards.DrawDarkness(
         player.GetPosition()
     );
+
+    EndMode2D();
 
     const char* warning =
         hazards.GetWarning();
@@ -1322,6 +1406,8 @@ void Gameplay::Draw() const
         combat.DrawBossHUD();
 
     DrawFooter();
+
+    VisualEffects::DrawTransition();
 
     if (levelComplete)
     {
@@ -1359,6 +1445,19 @@ PurchaseResult Gameplay::PurchaseEquipment(
         return result;
 
     goldSpent += previousGold - gold;
+
+    AudioManager::Play(SoundEffect::PURCHASE);
+
+    if (item == ShopItem::HEALTH_POTION ||
+        item == ShopItem::GREATER_HEALING ||
+        item == ShopItem::VITALITY)
+    {
+        AudioManager::Play(SoundEffect::HEAL);
+
+        ParticleSystem::Healing(
+            player.GetPosition()
+        );
+    }
 
     player.ApplyEquipment(equipment);
     player.SetHealth(health);

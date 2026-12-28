@@ -1,3 +1,5 @@
+#include "AudioManager.h"
+#include "ParticleSystem.h"
 #include "FallenKing.h"
 #include "Dungeon.h"
 #include "Player.h"
@@ -291,6 +293,14 @@ void FallenKing::Update(
                 }
 
                 impactTimer = 0.35f;
+
+                ParticleSystem::BossImpact(
+                    position
+                );
+
+                AudioManager::Play(
+                    SoundEffect::BOSS_IMPACT
+                );
 
                 state = BossState::RECOVERING;
                 timer = stats.recovery;

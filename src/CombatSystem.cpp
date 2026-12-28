@@ -1,3 +1,5 @@
+#include "AudioManager.h"
+#include "ParticleSystem.h"
 #include "SpawnData.h"
 #include "CombatSystem.h"
 #include "Player.h"
@@ -228,6 +230,15 @@ void CombatSystem::ProcessPlayerAttack(
             player.GetAttackDamage()
         );
 
+        if (enemy.GetHealth() < previousHealth)
+        {
+            AudioManager::Play(SoundEffect::HIT);
+
+            ParticleSystem::SwordHit(
+                enemy.GetPosition()
+            );
+        }
+
         int damage =
             previousHealth - enemy.GetHealth();
 
@@ -242,6 +253,14 @@ void CombatSystem::ProcessPlayerAttack(
 
         if (!enemy.IsAlive())
         {
+            AudioManager::Play(
+                SoundEffect::ENEMY_DEFEAT
+            );
+
+            ParticleSystem::EnemyDefeat(
+                enemy.GetPosition()
+            );
+
             int reward = enemy.GetCoinReward();
 
             coins += reward;
@@ -330,6 +349,12 @@ void CombatSystem::Update(
 
         if (damage > 0)
         {
+            AudioManager::Play(SoundEffect::HURT);
+
+            ParticleSystem::PlayerHurt(
+                player.GetPosition()
+            );
+
             Vector2 position =
                 player.GetPosition();
 
@@ -470,6 +495,15 @@ void CombatSystem::ProcessBossAttack(
         player.GetAttackDamage()
     );
 
+    if (boss.GetHealth() < previousHealth)
+    {
+        AudioManager::Play(SoundEffect::HIT);
+
+        ParticleSystem::BossHit(
+            boss.GetPosition()
+        );
+    }
+
     Vector2 position = boss.GetPosition();
     position.y -= 95;
 
@@ -481,6 +515,14 @@ void CombatSystem::ProcessBossAttack(
 
     if (!boss.IsAlive())
     {
+        AudioManager::Play(
+            SoundEffect::ENEMY_DEFEAT
+        );
+
+        ParticleSystem::BossDefeat(
+            boss.GetPosition()
+        );
+
         int reward = boss.GetCoinReward();
 
         coins += reward;
@@ -515,6 +557,12 @@ void CombatSystem::UpdateBoss(
 
     if (damage > 0)
     {
+        AudioManager::Play(SoundEffect::HURT);
+
+        ParticleSystem::PlayerHurt(
+            player.GetPosition()
+        );
+
         Vector2 p = player.GetPosition();
         p.y -= 50;
 

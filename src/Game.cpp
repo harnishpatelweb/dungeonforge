@@ -1,6 +1,11 @@
 #include "LevelSelector.h"
 #include "InputManager.h"
 #include "Game.h"
+#include "AudioManager.h"
+#include "VisualEffects.h"
+#include "Preferences.h"
+#include <algorithm>
+#include <cmath>
 #include "Config.h"
 #include "Theme.h"
 #include "UI.h"
@@ -15,7 +20,7 @@ namespace
 
     constexpr int MENU_COUNT = 4;
     constexpr int PAUSE_COUNT = 5;
-    constexpr int SETTINGS_COUNT = 3;
+    constexpr int SETTINGS_COUNT = 8;
 
     const char* MENU_LABELS[MENU_COUNT] = {
         "Play Game",
@@ -74,17 +79,80 @@ namespace
 
     Rectangle SettingsButton(int index)
     {
-        if (index == 2)
+        if (index < 3)
         {
-            return BackButton();
+            return Rectangle{
+                635, 185.0f + index * 65.0f,
+                260, 30
+            };
+        }
+
+        if (index < 6)
+        {
+            return Rectangle{
+                745, 395.0f + (index - 3) * 55.0f,
+                150, 42
+            };
         }
 
         return Rectangle{
-            CENTER_X + 70.0f,
-            290.0f + index * 85.0f,
-            150.0f,
-            46.0f
+            385.0f + (index - 6) * 265.0f,
+            595, 245, 48
         };
+    }
+
+    float SettingsVolume(int index)
+    {
+        if (index == 0)
+            return AudioManager::GetMasterVolume();
+
+        if (index == 1)
+            return AudioManager::GetMusicVolume();
+
+        return AudioManager::GetEffectsVolume();
+    }
+
+    void ChangeSettingsVolume(int index, float value)
+    {
+        value = std::clamp(value, 0.0f, 1.0f);
+
+        if (index == 0)
+            AudioManager::SetMasterVolume(value);
+        else if (index == 1)
+            AudioManager::SetMusicVolume(value);
+        else
+            AudioManager::SetEffectsVolume(value);
+    }
+
+    int activeVolumeSlider = -1;
+    bool settingsSaveFailed = false;
+
+    bool SavePreferences(
+        bool showFPS,
+        bool animatedBackground)
+    {
+        Preferences preferences;
+
+        preferences.masterVolume =
+            AudioManager::GetMasterVolume();
+
+        preferences.musicVolume =
+            AudioManager::GetMusicVolume();
+
+        preferences.effectsVolume =
+            AudioManager::GetEffectsVolume();
+
+        preferences.screenShake =
+            VisualEffects::IsShakeEnabled();
+
+        preferences.showFPS = showFPS;
+
+        preferences.animatedBackground =
+            animatedBackground;
+
+        return preferences.Save(
+            Preferences::DefaultPath()
+        );
     }
 
     bool Hovered(Rectangle bounds)
@@ -190,10 +258,45 @@ Game::Game()
     SetExitKey(KEY_NULL);
 
     FontManager::Load();
+
+    AudioManager::Initialize();
+
+    Preferences preferences;
+
+    preferences.Load(
+        Preferences::DefaultPath()
+    );
+
+    AudioManager::SetMasterVolume(
+        preferences.masterVolume
+    );
+
+    AudioManager::SetMusicVolume(
+        preferences.musicVolume
+    );
+
+    AudioManager::SetEffectsVolume(
+        preferences.effectsVolume
+    );
+
+    VisualEffects::SetShakeEnabled(
+        preferences.screenShake
+    );
+
+    showFPS = preferences.showFPS;
+    animatedBackground =
+        preferences.animatedBackground;
+    AudioManager::SetMusic(MusicTrack::MENU);
 }
 
 Game::~Game()
 {
+    SavePreferences(
+        showFPS, animatedBackground
+    );
+
+    AudioManager::Shutdown();
+
     FontManager::Unload();
     CloseWindow();
 }
@@ -203,7 +306,61 @@ void Game::Run()
     while (!WindowShouldClose() &&
            state != GameState::EXIT)
     {
-        Update(GetFrameTime());
+        float deltaTime = GetFrameTime();
+
+        GameState previousState = state;
+
+        bool wasVictory =
+            state == GameState::PLAYING &&
+            gameplay.IsVictory();
+
+        Update(deltaTime);
+
+        bool victory =
+            state == GameState::PLAYING &&
+            gameplay.IsVictory();
+
+        if (state == GameState::GAME_OVER)
+        {
+            AudioManager::SetMusic(MusicTrack::NONE);
+
+            if (previousState != GameState::GAME_OVER)
+            {
+                AudioManager::Play(
+                    SoundEffect::DEFEAT
+                );
+            }
+        }
+        else if (victory)
+        {
+            AudioManager::SetMusic(MusicTrack::NONE);
+
+            if (!wasVictory)
+            {
+                AudioManager::Play(
+                    SoundEffect::VICTORY
+                );
+            }
+        }
+        else if (
+            state == GameState::PLAYING ||
+            state == GameState::PAUSED ||
+            state == GameState::CONFIRM_NEW_ADVENTURE
+        )
+        {
+            AudioManager::SetMusic(
+                gameplay.GetCurrentLevel() ==
+                    Config::TOTAL_LEVELS
+                ? MusicTrack::BOSS
+                : MusicTrack::DUNGEON
+            );
+        }
+        else if (state != GameState::EXIT)
+        {
+            AudioManager::SetMusic(MusicTrack::MENU);
+        }
+
+        AudioManager::Update(deltaTime);
 
         if (state != GameState::EXIT)
         {
@@ -372,6 +529,8 @@ void Game::UpdateMainMenu()
 
 void Game::ActivateMenuItem(int index)
 {
+    AudioManager::Play(SoundEffect::MENU);
+
     switch (index)
     {
         case 0:
@@ -456,6 +615,8 @@ void Game::UpdatePaused()
 
 void Game::ActivatePauseItem(int index)
 {
+    AudioManager::Play(SoundEffect::MENU);
+
     switch (index)
     {
         case 0:
@@ -490,38 +651,91 @@ void Game::UpdateSettings()
 {
     if (IsKeyPressed(KEY_ESCAPE))
     {
-        state = GameState::MAIN_MENU;
+        ActivateSettingsItem(7);
         return;
-    }
-
-    if (MouseMoved())
-    {
-        for (int i = 0; i < SETTINGS_COUNT; ++i)
-        {
-            if (Hovered(SettingsButton(i)))
-            {
-                selectedSettingsItem = i;
-            }
-        }
     }
 
     if (IsKeyPressed(KEY_DOWN) ||
         IsKeyPressed(KEY_S))
     {
         selectedSettingsItem =
-            (selectedSettingsItem + 1)
-            % SETTINGS_COUNT;
+            (selectedSettingsItem + 1) %
+            SETTINGS_COUNT;
     }
 
     if (IsKeyPressed(KEY_UP) ||
         IsKeyPressed(KEY_W))
     {
         selectedSettingsItem =
-            (selectedSettingsItem + SETTINGS_COUNT - 1)
-            % SETTINGS_COUNT;
+            (selectedSettingsItem +
+             SETTINGS_COUNT - 1) %
+            SETTINGS_COUNT;
     }
 
-    for (int i = 0; i < SETTINGS_COUNT; ++i)
+    if (selectedSettingsItem < 3)
+    {
+        float value =
+            SettingsVolume(selectedSettingsItem);
+
+        if (IsKeyPressed(KEY_LEFT) ||
+            IsKeyPressed(KEY_A))
+        {
+            ChangeSettingsVolume(
+                selectedSettingsItem,
+                value - 0.05f
+            );
+        }
+
+        if (IsKeyPressed(KEY_RIGHT) ||
+            IsKeyPressed(KEY_D))
+        {
+            ChangeSettingsVolume(
+                selectedSettingsItem,
+                value + 0.05f
+            );
+        }
+    }
+
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            if (Hovered(SettingsButton(i)))
+            {
+                activeVolumeSlider = i;
+                selectedSettingsItem = i;
+                break;
+            }
+        }
+    }
+
+    if (activeVolumeSlider >= 0)
+    {
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+        {
+            Rectangle bounds =
+                SettingsButton(activeVolumeSlider);
+
+            float value =
+                (GetMousePosition().x - bounds.x) /
+                bounds.width;
+
+            value = std::round(
+                std::clamp(value, 0.0f, 1.0f) *
+                20.0f
+            ) / 20.0f;
+
+            ChangeSettingsVolume(
+                activeVolumeSlider, value
+            );
+
+            return;
+        }
+
+        activeVolumeSlider = -1;
+    }
+
+    for (int i = 3; i < SETTINGS_COUNT; ++i)
     {
         if (Clicked(SettingsButton(i)))
         {
@@ -533,7 +747,9 @@ void Game::UpdateSettings()
 
     if (IsKeyPressed(KEY_ENTER))
     {
-        ActivateSettingsItem(selectedSettingsItem);
+        ActivateSettingsItem(
+            selectedSettingsItem
+        );
     }
 }
 
@@ -542,15 +758,69 @@ void Game::ActivateSettingsItem(int index)
     switch (index)
     {
         case 0:
+        case 1:
+        case 2:
+            AudioManager::Play(
+                SoundEffect::MENU
+            );
+            break;
+
+        case 3:
+            VisualEffects::SetShakeEnabled(
+                !VisualEffects::IsShakeEnabled()
+            );
+            break;
+
+        case 4:
             showFPS = !showFPS;
             break;
 
-        case 1:
-            animatedBackground = !animatedBackground;
+        case 5:
+            animatedBackground =
+                !animatedBackground;
             break;
 
-        case 2:
-            state = GameState::MAIN_MENU;
+        case 6:
+        {
+            Preferences defaults;
+
+            AudioManager::SetMasterVolume(
+                defaults.masterVolume
+            );
+
+            AudioManager::SetMusicVolume(
+                defaults.musicVolume
+            );
+
+            AudioManager::SetEffectsVolume(
+                defaults.effectsVolume
+            );
+
+            VisualEffects::SetShakeEnabled(
+                defaults.screenShake
+            );
+
+            showFPS = defaults.showFPS;
+
+            animatedBackground =
+                defaults.animatedBackground;
+
+            break;
+        }
+
+        case 7:
+            settingsSaveFailed =
+                !SavePreferences(
+                    showFPS,
+                    animatedBackground
+                );
+
+            if (!settingsSaveFailed)
+            {
+                state = GameState::MAIN_MENU;
+                activeVolumeSlider = -1;
+            }
+
             break;
 
         default:
@@ -880,82 +1150,174 @@ void Game::RenderControls() const
 
 void Game::RenderSettings() const
 {
-    MenuBackground::Draw(backgroundTime);
-
-    DrawScreenFrame();
+    DrawRectangleGradientV(
+        0, 0,
+        Config::SCREEN_WIDTH,
+        Config::SCREEN_HEIGHT,
+        Color{24, 28, 38, 255},
+        Theme::BACKGROUND
+    );
 
     UI::DrawPanel(
-        Rectangle{300, 65, 680, 605},
-        0.96f
+        Rectangle{290, 25, 700, 670},
+        0.98f
     );
 
-    Heading(
+    UI::DrawHeading(
         "SETTINGS",
-        100, 52.0f
+        CENTER_X, 50, 44,
+        Theme::ACCENT_GOLD
     );
 
-    CenterText(
-        "Customize your experience",
-        170, 20,
+    FontManager::DrawCentered(
+        "Personalize your adventure",
+        CENTER_X, 108, 20,
         Theme::TEXT_SECONDARY
     );
 
     UI::DrawDecorativeLine(
-        CENTER_X, 210, 450
+        CENTER_X, 145, 570
     );
 
-    FontManager::Draw(
-        "DISPLAY",
-        350, 245, 18,
-        Theme::GOLD_LIGHT
+    const char* volumeLabels[] = {
+        "Master Volume",
+        "Music Volume",
+        "Sound Effects"
+    };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        Rectangle bounds = SettingsButton(i);
+
+        float value = SettingsVolume(i);
+
+        Color color =
+            selectedSettingsItem == i
+            ? Theme::GOLD_LIGHT
+            : Theme::TEXT_PRIMARY;
+
+        FontManager::Draw(
+            volumeLabels[i],
+            355, bounds.y + 3,
+            22, color
+        );
+
+        Rectangle track{
+            bounds.x,
+            bounds.y + 10,
+            bounds.width,
+            10
+        };
+
+        DrawRectangleRounded(
+            track, 0.8f, 6,
+            Color{55, 61, 73, 255}
+        );
+
+        if (value > 0)
+        {
+            DrawRectangleRounded(
+                Rectangle{
+                    track.x, track.y,
+                    track.width * value,
+                    track.height
+                },
+                0.8f, 6,
+                Theme::ACCENT_GOLD
+            );
+        }
+
+        Vector2 knob{
+            track.x + track.width * value,
+            track.y + 5
+        };
+
+        DrawCircleV(
+            knob, 10,
+            Theme::GOLD_DARK
+        );
+
+        DrawCircleV(
+            knob, 7,
+            Theme::GOLD_LIGHT
+        );
+
+        FontManager::DrawCentered(
+            TextFormat(
+                "%d%%",
+                static_cast<int>(
+                    std::round(value * 100)
+                )
+            ),
+            935, bounds.y + 4,
+            18, Theme::GOLD_LIGHT
+        );
+    }
+
+    UI::DrawDecorativeLine(
+        CENTER_X, 370, 570
     );
 
-    FontManager::Draw(
-        "Show FPS Counter",
-        350, 302, 23,
-        Theme::TEXT_PRIMARY
+    const char* toggleLabels[] = {
+        "Screen Shake",
+        "Show FPS",
+        "Animated Background"
+    };
+
+    bool values[] = {
+        VisualEffects::IsShakeEnabled(),
+        showFPS,
+        animatedBackground
+    };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        Rectangle button =
+            SettingsButton(i + 3);
+
+        FontManager::Draw(
+            toggleLabels[i],
+            355, button.y + 9,
+            22,
+            selectedSettingsItem == i + 3
+                ? Theme::GOLD_LIGHT
+                : Theme::TEXT_PRIMARY
+        );
+
+        UI::Button(
+            button,
+            values[i] ? "ON" : "OFF",
+            selectedSettingsItem == i + 3 ||
+                Hovered(button)
+        );
+    }
+
+    UI::DrawDecorativeLine(
+        CENTER_X, 570, 570
     );
 
     UI::Button(
-        SettingsButton(0),
-        showFPS ? "On" : "Off",
-        selectedSettingsItem == 0
-    );
-
-    FontManager::Draw(
-        "Background Animation",
-        350, 387, 23,
-        Theme::TEXT_PRIMARY
+        SettingsButton(6),
+        "Restore Defaults",
+        selectedSettingsItem == 6 ||
+            Hovered(SettingsButton(6))
     );
 
     UI::Button(
-        SettingsButton(1),
-        animatedBackground ? "On" : "Off",
-        selectedSettingsItem == 1
+        SettingsButton(7),
+        "Save & Back",
+        selectedSettingsItem == 7 ||
+            Hovered(SettingsButton(7))
     );
 
-    FontManager::Draw(
-        "Resolution",
-        350, 475, 23,
-        Theme::TEXT_PRIMARY
-    );
-
-    FontManager::Draw(
-        "1280 x 720",
-        720, 475, 22,
-        Theme::GOLD_LIGHT
-    );
-
-    CenterText(
-        "Audio settings will be added with the sound system.",
-        545, 17,
-        Theme::TEXT_SECONDARY
-    );
-
-    UI::Button(
-        BackButton(),
-        "Back to Menu",
-        selectedSettingsItem == 2
+    FontManager::DrawCentered(
+        settingsSaveFailed
+            ? "Unable to save settings - Please retry"
+            : "Mouse or arrows to adjust | Esc to save",
+        CENTER_X, 663, 16,
+        settingsSaveFailed
+            ? Theme::DANGER
+            : Theme::TEXT_SECONDARY
     );
 }
 
@@ -1008,6 +1370,8 @@ void Game::UpdateNewAdventure()
 
 void Game::ActivateConfirmItem(int index)
 {
+    AudioManager::Play(SoundEffect::MENU);
+
     if (index == 0)
     {
         state = GameState::PAUSED;
