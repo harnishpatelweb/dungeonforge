@@ -1,4 +1,3 @@
-
 # Build directories
 build/
 cmake-build-*/
@@ -28,3 +27,11 @@ compile_commands.json
 saves/
 logs/
 *.log
+
+build-release/
+.dungeonforge/
+save/
+progress.dat
+settings.dat
+progress.dat.tmp
+settings.dat.tmp

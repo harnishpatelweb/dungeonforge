@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(DungeonForge VERSION 0.8.0 LANGUAGES CXX)
+project(DungeonForge VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -192,4 +192,27 @@ target_compile_options(
 add_test(
     NAME ResponsiveInputValidation
     COMMAND InputValidation
+)
+
+
+# Automated campaign progression validation
+add_executable(ProgressValidation
+    tests/ProgressValidation.cpp
+    src/ProgressManager.cpp
+)
+
+target_include_directories(
+    ProgressValidation PRIVATE include
+)
+
+target_compile_options(
+    ProgressValidation PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+add_test(
+    NAME CampaignProgressionValidation
+    COMMAND ProgressValidation
 )

@@ -336,7 +336,9 @@ void Game::Run()
     while (!WindowShouldClose() &&
            state != GameState::EXIT)
     {
-        float deltaTime = GetFrameTime();
+        float deltaTime = std::clamp(
+            GetFrameTime(), 0.0f, 0.05f
+        );
 
         GameState previousState = state;
 
@@ -1028,7 +1030,20 @@ void Game::Render() const
 
     if (showFPS)
     {
-        DrawFPS(Config::SCREEN_WIDTH - 115, 5);
+        DrawRectangle(
+            Config::SCREEN_WIDTH - 115,
+            Config::SCREEN_HEIGHT - 15,
+            110, 15,
+            Fade(BLACK, 0.65f)
+        );
+
+        DrawText(
+            TextFormat("%d FPS", GetFPS()),
+            Config::SCREEN_WIDTH - 85,
+            Config::SCREEN_HEIGHT - 14,
+            12,
+            Theme::GOLD_LIGHT
+        );
     }
 
     DisplayManager::EndFrame();
