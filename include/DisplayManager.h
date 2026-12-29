@@ -9,6 +9,9 @@ namespace DisplayManager
 
     void Update();
 
+    void RequestFullscreenToggle();
+    bool IsTransitioning();
+
     void BeginFrame();
     void EndFrame();
 

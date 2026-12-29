@@ -10,6 +10,24 @@ namespace
 
     float scale = 1.0f;
 
+    enum class DisplayTransition
+    {
+        IDLE,
+        FADE_OUT,
+        STABILIZE,
+        FADE_IN
+    };
+
+    DisplayTransition transition =
+        DisplayTransition::IDLE;
+
+    float transitionTime = 0.0f;
+    float fadeAlpha = 0.0f;
+
+    constexpr float FADE_OUT_TIME = 0.12f;
+    constexpr float STABILIZE_TIME = 0.15f;
+    constexpr float FADE_IN_TIME = 0.18f;
+
     Rectangle viewport{
         0, 0,
         Config::SCREEN_WIDTH,
@@ -73,11 +91,87 @@ namespace DisplayManager
         SetMouseScale(1, 1);
     }
 
+    void RequestFullscreenToggle()
+    {
+        if (transition != DisplayTransition::IDLE)
+            return;
+
+        transition = DisplayTransition::FADE_OUT;
+        transitionTime = 0.0f;
+        fadeAlpha = 0.0f;
+    }
+
+    bool IsTransitioning()
+    {
+        return transition != DisplayTransition::IDLE;
+    }
+
     void Update()
     {
         if (IsKeyPressed(KEY_F11))
         {
-            ToggleFullscreen();
+            RequestFullscreenToggle();
+        }
+
+        float dt = std::clamp(
+            GetFrameTime(), 0.0f, 0.05f
+        );
+
+        transitionTime += dt;
+
+        switch (transition)
+        {
+            case DisplayTransition::IDLE:
+                transitionTime = 0.0f;
+                fadeAlpha = 0.0f;
+                break;
+
+            case DisplayTransition::FADE_OUT:
+                fadeAlpha = std::clamp(
+                    transitionTime / FADE_OUT_TIME,
+                    0.0f, 1.0f
+                );
+
+                if (transitionTime >= FADE_OUT_TIME)
+                {
+                    fadeAlpha = 1.0f;
+
+                    ToggleFullscreen();
+
+                    transition =
+                        DisplayTransition::STABILIZE;
+
+                    transitionTime = 0.0f;
+                }
+                break;
+
+            case DisplayTransition::STABILIZE:
+                fadeAlpha = 1.0f;
+
+                if (transitionTime >= STABILIZE_TIME)
+                {
+                    transition =
+                        DisplayTransition::FADE_IN;
+
+                    transitionTime = 0.0f;
+                }
+                break;
+
+            case DisplayTransition::FADE_IN:
+                fadeAlpha = 1.0f - std::clamp(
+                    transitionTime / FADE_IN_TIME,
+                    0.0f, 1.0f
+                );
+
+                if (transitionTime >= FADE_IN_TIME)
+                {
+                    transition =
+                        DisplayTransition::IDLE;
+
+                    transitionTime = 0.0f;
+                    fadeAlpha = 0.0f;
+                }
+                break;
         }
 
         UpdateViewport();
@@ -115,6 +209,16 @@ namespace DisplayManager
             0.0f,
             WHITE
         );
+
+        if (fadeAlpha > 0.0f)
+        {
+            DrawRectangle(
+                0, 0,
+                GetScreenWidth(),
+                GetScreenHeight(),
+                Fade(BLACK, fadeAlpha)
+            );
+        }
 
         EndDrawing();
     }

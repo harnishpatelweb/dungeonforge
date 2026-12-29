@@ -312,7 +312,7 @@ Game::Game()
     if (preferences.fullscreen &&
         !IsWindowFullscreen())
     {
-        ToggleFullscreen();
+        DisplayManager::RequestFullscreenToggle();
     }
     AudioManager::SetMusic(MusicTrack::MENU);
 }
@@ -345,6 +345,13 @@ void Game::Run()
             gameplay.IsVictory();
 
         DisplayManager::Update();
+
+        if (DisplayManager::IsTransitioning())
+        {
+            AudioManager::Update(deltaTime);
+            Render();
+            continue;
+        }
 
         InputManager::Update();
 
@@ -834,7 +841,7 @@ void Game::ActivateSettingsItem(int index)
             break;
 
         case 6:
-            ToggleFullscreen();
+            DisplayManager::RequestFullscreenToggle();
             break;
 
         case 7:
@@ -864,7 +871,7 @@ void Game::ActivateSettingsItem(int index)
             );
 
             if (IsWindowFullscreen())
-                ToggleFullscreen();
+                DisplayManager::RequestFullscreenToggle();
 
             InputManager::SetTouchControls(
                 defaults.mobileControls

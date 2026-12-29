@@ -59,9 +59,22 @@ namespace
         };
     }
 
-    Rectangle ContinueButton()
+    Rectangle CompletionButton(int index)
     {
-        return Rectangle{475, 490, 330, 52};
+        return Rectangle{
+            365.0f + index * 280.0f,
+            490, 270, 52
+        };
+    }
+
+    bool CompletionClicked(int index)
+    {
+        return CheckCollisionPointRec(
+            GetMousePosition(),
+            CompletionButton(index)
+        ) && IsMouseButtonPressed(
+            MOUSE_BUTTON_LEFT
+        );
     }
 
     Rectangle VictoryButton(int index)
@@ -326,16 +339,15 @@ void Gameplay::Update(float deltaTime)
 
     if (levelComplete)
     {
-        bool clicked =
-            CheckCollisionPointRec(
-                GetMousePosition(),
-                ContinueButton()
-            ) &&
-            IsMouseButtonPressed(
-                MOUSE_BUTTON_LEFT
-            );
+        bool visitMerchant =
+            CompletionClicked(0) ||
+            IsKeyPressed(KEY_B);
 
-        if (clicked || IsKeyPressed(KEY_ENTER))
+        bool nextLevel =
+            CompletionClicked(1) ||
+            IsKeyPressed(KEY_ENTER);
+
+        if (visitMerchant || nextLevel)
         {
             if (!saveSuccessful)
             {
@@ -345,8 +357,11 @@ void Gameplay::Update(float deltaTime)
                     return;
             }
 
-            if (dungeon.GetLevel() <
-                Config::TOTAL_LEVELS)
+            if (nextLevel)
+            {
+                AdvanceLevel();
+            }
+            else
             {
                 merchantOpen = true;
 
@@ -354,10 +369,6 @@ void Gameplay::Update(float deltaTime)
                     "Choose your equipment wisely.";
 
                 purchaseSuccessful = false;
-            }
-            else
-            {
-                AdvanceLevel();
             }
         }
 
@@ -1338,17 +1349,27 @@ void Gameplay::DrawCompletionOverlay() const
         Theme::TEXT_SECONDARY
     );
 
+    bool merchantHovered =
+        CheckCollisionPointRec(
+            GetMousePosition(),
+            CompletionButton(0)
+        );
+
     UI::Button(
-        ContinueButton(),
-        dungeon.GetLevel() < Config::TOTAL_LEVELS
-            ? "Visit Merchant"
-            : "Play Again",
-        true
+        CompletionButton(0),
+        "Visit Merchant",
+        merchantHovered
+    );
+
+    UI::Button(
+        CompletionButton(1),
+        "Next Level",
+        !merchantHovered
     );
 
     FontManager::DrawCentered(
         saveSuccessful
-            ? "Progress saved | Click or press Enter"
+            ? "Progress saved | B: Merchant | Enter: Next Level"
             : "Save failed - Click or press Enter to retry",
         640, 560, 16,
         saveSuccessful
