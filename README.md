@@ -45,7 +45,6 @@ A dark fantasy 2D dungeon crawler and real-time combat game built with modern C+
 - [Engineering Challenges](#engineering-challenges)
 - [Future Development](#future-development)
 - [License and Attribution](#license-and-attribution)
-- [Author](#author)
 
 ---
 
@@ -834,7 +833,7 @@ brew install cmake raylib
 Clone the repository:
 
 ```bash
-git clone https://github.com/vidhipatel2327/dungeonforge.git
+git clone https://github.com/harnishpatelweb/dungeonforge.git
 cd dungeonforge
 ```
 
