@@ -102,6 +102,23 @@ void Gameplay::Reset()
     );
 }
 
+bool Gameplay::StartNewAdventure()
+{
+    ProgressManager previousProgress = progress;
+
+    progress.Reset();
+
+    if (!progress.Save())
+    {
+        progress = previousProgress;
+        return false;
+    }
+
+    Reset();
+
+    return true;
+}
+
 void Gameplay::LoadLevel(int level)
 {
     if (!progress.IsUnlocked(level))
@@ -1408,6 +1425,13 @@ void Gameplay::Draw() const
     DrawFooter();
 
     VisualEffects::DrawTransition();
+
+    if (!levelComplete &&
+        player.IsAlive() &&
+        !LevelSelector::IsOpen())
+    {
+        InputManager::DrawTouchControls();
+    }
 
     if (levelComplete)
     {

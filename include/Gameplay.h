@@ -17,6 +17,7 @@ public:
     Gameplay();
 
     void Reset();
+    bool StartNewAdventure();
     void RestartLevel();
     void LoadLevel(int level);
 

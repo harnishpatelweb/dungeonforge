@@ -32,6 +32,7 @@ add_executable(DungeonForge
     src/AudioManager.cpp
     src/ParticleSystem.cpp
     src/VisualEffects.cpp
+    src/DisplayManager.cpp
     src/Preferences.cpp
 )
 
@@ -165,4 +166,30 @@ target_compile_options(
 add_test(
     NAME PreferencesPersistenceValidation
     COMMAND PreferencesValidation
+)
+
+
+# Automated responsive input validation
+add_executable(InputValidation
+    tests/InputValidation.cpp
+)
+
+target_include_directories(
+    InputValidation PRIVATE include
+)
+
+target_link_libraries(
+    InputValidation PRIVATE raylib
+)
+
+target_compile_options(
+    InputValidation PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+add_test(
+    NAME ResponsiveInputValidation
+    COMMAND InputValidation
 )

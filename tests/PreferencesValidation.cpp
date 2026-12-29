@@ -67,6 +67,8 @@ int main()
     settings.screenShake = false;
     settings.showFPS = true;
     settings.animatedBackground = false;
+    settings.fullscreen = true;
+    settings.mobileControls = true;
 
     Check(settings.Save(path),
         "Settings saved successfully");
@@ -90,6 +92,12 @@ int main()
         "Visual preferences preserved"
     );
 
+    Check(
+        loaded.fullscreen &&
+        loaded.mobileControls,
+        "Fullscreen and mobile preferences preserved"
+    );
+
     {
         std::ofstream file(path);
 
@@ -102,6 +110,15 @@ int main()
         Near(loaded.masterVolume, 1.0f) &&
         Near(loaded.musicVolume, 0.0f),
         "Out-of-range volumes clamped"
+    );
+
+    Preferences platformDefaults;
+
+    Check(
+        !loaded.fullscreen &&
+        loaded.mobileControls ==
+            platformDefaults.mobileControls,
+        "Legacy settings migration"
     );
 
     {
@@ -127,6 +144,14 @@ int main()
         Near(loaded.masterVolume, 0.85f) &&
         loaded.screenShake,
         "Restore defaults persisted"
+    );
+
+    Check(
+        loaded.fullscreen ==
+            defaults.fullscreen &&
+        loaded.mobileControls ==
+            defaults.mobileControls,
+        "Display and control defaults restored"
     );
 
     std::error_code error;

@@ -37,7 +37,7 @@ bool Preferences::Load(
 
     if (!(file >> magic >> version) ||
         magic != "DUNGEONFORGE_SETTINGS" ||
-        version != 1)
+        (version != 1 && version != 2))
     {
         return false;
     }
@@ -51,6 +51,16 @@ bool Preferences::Load(
         >> loaded.animatedBackground))
     {
         return false;
+    }
+
+    if (version >= 2)
+    {
+        if (!(file
+            >> loaded.fullscreen
+            >> loaded.mobileControls))
+        {
+            return false;
+        }
     }
 
     if (!std::isfinite(loaded.masterVolume) ||
@@ -100,13 +110,15 @@ bool Preferences::Save(
     if (!file)
         return false;
 
-    file << "DUNGEONFORGE_SETTINGS 1\n"
+    file << "DUNGEONFORGE_SETTINGS 2\n"
          << masterVolume << '\n'
          << musicVolume << '\n'
          << effectsVolume << '\n'
          << screenShake << '\n'
          << showFPS << '\n'
-         << animatedBackground << '\n';
+         << animatedBackground << '\n'
+         << fullscreen << '\n'
+         << mobileControls << '\n';
 
     file.close();
 

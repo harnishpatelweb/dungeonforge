@@ -1,6 +1,7 @@
 #include "LevelSelector.h"
 #include "InputManager.h"
 #include "Game.h"
+#include "DisplayManager.h"
 #include "AudioManager.h"
 #include "VisualEffects.h"
 #include "Preferences.h"
@@ -19,8 +20,11 @@ namespace
         Config::SCREEN_WIDTH / 2.0f;
 
     constexpr int MENU_COUNT = 4;
-    constexpr int PAUSE_COUNT = 5;
-    constexpr int SETTINGS_COUNT = 8;
+    constexpr int PAUSE_COUNT = 6;
+    constexpr int SETTINGS_COUNT = 10;
+
+    GameState settingsReturnState =
+        GameState::MAIN_MENU;
 
     const char* MENU_LABELS[MENU_COUNT] = {
         "Play Game",
@@ -31,6 +35,7 @@ namespace
 
     const char* PAUSE_LABELS[PAUSE_COUNT] = {
         "Resume Game",
+        "Settings",
         "Restart Level",
         "New Adventure",
         "Main Menu",
@@ -51,7 +56,7 @@ namespace
     {
         return Rectangle{
             CENTER_X - 180.0f,
-            255.0f + index * 65.0f,
+            225.0f + index * 61.0f,
             360.0f,
             52.0f
         };
@@ -82,21 +87,21 @@ namespace
         if (index < 3)
         {
             return Rectangle{
-                635, 185.0f + index * 65.0f,
+                635, 160.0f + index * 50.0f,
                 260, 30
             };
         }
 
-        if (index < 6)
+        if (index < 8)
         {
             return Rectangle{
-                745, 395.0f + (index - 3) * 55.0f,
-                150, 42
+                745, 325.0f + (index - 3) * 48.0f,
+                150, 38
             };
         }
 
         return Rectangle{
-            385.0f + (index - 6) * 265.0f,
+            385.0f + (index - 8) * 265.0f,
             595, 245, 48
         };
     }
@@ -149,6 +154,12 @@ namespace
 
         preferences.animatedBackground =
             animatedBackground;
+
+        preferences.fullscreen =
+            IsWindowFullscreen();
+
+        preferences.mobileControls =
+            InputManager::TouchControlsEnabled();
 
         return preferences.Save(
             Preferences::DefaultPath()
@@ -246,13 +257,20 @@ Game::Game()
       showFPS(false),
       animatedBackground(true)
 {
-    SetConfigFlags(FLAG_MSAA_4X_HINT);
+    SetConfigFlags(
+        FLAG_MSAA_4X_HINT |
+        FLAG_WINDOW_RESIZABLE
+    );
 
     InitWindow(
         Config::SCREEN_WIDTH,
         Config::SCREEN_HEIGHT,
         Config::WINDOW_TITLE
     );
+
+    SetWindowMinSize(640, 360);
+
+    DisplayManager::Initialize();
 
     SetTargetFPS(Config::TARGET_FPS);
     SetExitKey(KEY_NULL);
@@ -286,6 +304,16 @@ Game::Game()
     showFPS = preferences.showFPS;
     animatedBackground =
         preferences.animatedBackground;
+
+    InputManager::SetTouchControls(
+        preferences.mobileControls
+    );
+
+    if (preferences.fullscreen &&
+        !IsWindowFullscreen())
+    {
+        ToggleFullscreen();
+    }
     AudioManager::SetMusic(MusicTrack::MENU);
 }
 
@@ -298,6 +326,8 @@ Game::~Game()
     AudioManager::Shutdown();
 
     FontManager::Unload();
+    DisplayManager::Shutdown();
+
     CloseWindow();
 }
 
@@ -313,6 +343,10 @@ void Game::Run()
         bool wasVictory =
             state == GameState::PLAYING &&
             gameplay.IsVictory();
+
+        DisplayManager::Update();
+
+        InputManager::Update();
 
         Update(deltaTime);
 
@@ -345,6 +379,8 @@ void Game::Run()
         else if (
             state == GameState::PLAYING ||
             state == GameState::PAUSED ||
+            (state == GameState::SETTINGS &&
+             settingsReturnState == GameState::PAUSED) ||
             state == GameState::CONFIRM_NEW_ADVENTURE
         )
         {
@@ -543,7 +579,13 @@ void Game::ActivateMenuItem(int index)
             break;
 
         case 2:
+            settingsReturnState =
+                GameState::MAIN_MENU;
+
             selectedSettingsItem = 0;
+            activeVolumeSlider = -1;
+            settingsSaveFailed = false;
+
             state = GameState::SETTINGS;
             break;
 
@@ -624,21 +666,32 @@ void Game::ActivatePauseItem(int index)
             break;
 
         case 1:
+            settingsReturnState =
+                GameState::PAUSED;
+
+            selectedSettingsItem = 0;
+            activeVolumeSlider = -1;
+            settingsSaveFailed = false;
+
+            state = GameState::SETTINGS;
+            break;
+
+        case 2:
             gameplay.RestartLevel();
             state = GameState::PLAYING;
             break;
 
-        case 2:
+        case 3:
             selectedConfirmItem = 0;
             state = GameState::CONFIRM_NEW_ADVENTURE;
             break;
 
-        case 3:
+        case 4:
             state = GameState::MAIN_MENU;
             selectedMenuItem = 0;
             break;
 
-        case 4:
+        case 5:
             state = GameState::EXIT;
             break;
 
@@ -651,7 +704,7 @@ void Game::UpdateSettings()
 {
     if (IsKeyPressed(KEY_ESCAPE))
     {
-        ActivateSettingsItem(7);
+        ActivateSettingsItem(9);
         return;
     }
 
@@ -781,6 +834,16 @@ void Game::ActivateSettingsItem(int index)
             break;
 
         case 6:
+            ToggleFullscreen();
+            break;
+
+        case 7:
+            InputManager::SetTouchControls(
+                !InputManager::TouchControlsEnabled()
+            );
+            break;
+
+        case 8:
         {
             Preferences defaults;
 
@@ -800,6 +863,13 @@ void Game::ActivateSettingsItem(int index)
                 defaults.screenShake
             );
 
+            if (IsWindowFullscreen())
+                ToggleFullscreen();
+
+            InputManager::SetTouchControls(
+                defaults.mobileControls
+            );
+
             showFPS = defaults.showFPS;
 
             animatedBackground =
@@ -808,7 +878,7 @@ void Game::ActivateSettingsItem(int index)
             break;
         }
 
-        case 7:
+        case 9:
             settingsSaveFailed =
                 !SavePreferences(
                     showFPS,
@@ -817,7 +887,7 @@ void Game::ActivateSettingsItem(int index)
 
             if (!settingsSaveFailed)
             {
-                state = GameState::MAIN_MENU;
+                state = settingsReturnState;
                 activeVolumeSlider = -1;
             }
 
@@ -830,7 +900,7 @@ void Game::ActivateSettingsItem(int index)
 
 void Game::Render() const
 {
-    BeginDrawing();
+    DisplayManager::BeginFrame();
 
     ClearBackground(Theme::BACKGROUND);
 
@@ -954,7 +1024,7 @@ void Game::Render() const
         DrawFPS(Config::SCREEN_WIDTH - 115, 5);
     }
 
-    EndDrawing();
+    DisplayManager::EndFrame();
 }
 
 void Game::RenderMainMenu() const
@@ -1107,12 +1177,12 @@ void Game::RenderControls() const
     };
 
     const char* keys[] = {
-        "WASD / Arrow Keys",
-        "Space",
-        "E",
-        "Esc",
-        "F3",
-        "W / S / Enter"
+        "WASD / Arrows / Joystick",
+        "Space / Attack Button",
+        "E / Interact Button",
+        "Esc / Pause Button",
+        "F3 | F2: Touch Mode",
+        "W / S / Enter / Tap"
     };
 
     for (int i = 0; i < 6; ++i)
@@ -1176,7 +1246,7 @@ void Game::RenderSettings() const
     );
 
     UI::DrawDecorativeLine(
-        CENTER_X, 145, 570
+        CENTER_X, 140, 570
     );
 
     const char* volumeLabels[] = {
@@ -1255,22 +1325,26 @@ void Game::RenderSettings() const
     }
 
     UI::DrawDecorativeLine(
-        CENTER_X, 370, 570
+        CENTER_X, 310, 570
     );
 
     const char* toggleLabels[] = {
         "Screen Shake",
         "Show FPS",
-        "Animated Background"
+        "Animated Background",
+        "Fullscreen",
+        "Mobile Controls"
     };
 
     bool values[] = {
         VisualEffects::IsShakeEnabled(),
         showFPS,
-        animatedBackground
+        animatedBackground,
+        IsWindowFullscreen(),
+        InputManager::TouchControlsEnabled()
     };
 
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         Rectangle button =
             SettingsButton(i + 3);
@@ -1297,17 +1371,19 @@ void Game::RenderSettings() const
     );
 
     UI::Button(
-        SettingsButton(6),
+        SettingsButton(8),
         "Restore Defaults",
-        selectedSettingsItem == 6 ||
-            Hovered(SettingsButton(6))
+        selectedSettingsItem == 8 ||
+            Hovered(SettingsButton(8))
     );
 
     UI::Button(
-        SettingsButton(7),
-        "Save & Back",
-        selectedSettingsItem == 7 ||
-            Hovered(SettingsButton(7))
+        SettingsButton(9),
+        settingsReturnState == GameState::PAUSED
+            ? "Back to Pause"
+            : "Save & Back",
+        selectedSettingsItem == 9 ||
+            Hovered(SettingsButton(9))
     );
 
     FontManager::DrawCentered(
@@ -1368,6 +1444,11 @@ void Game::UpdateNewAdventure()
     }
 }
 
+namespace
+{
+    bool newAdventureSaveFailed = false;
+}
+
 void Game::ActivateConfirmItem(int index)
 {
     AudioManager::Play(SoundEffect::MENU);
@@ -1380,7 +1461,11 @@ void Game::ActivateConfirmItem(int index)
 
     if (index == 1)
     {
-        gameplay.Reset();
+        newAdventureSaveFailed =
+            !gameplay.StartNewAdventure();
+
+        if (newAdventureSaveFailed)
+            return;
 
         LevelSelector::Reset();
 
@@ -1421,9 +1506,13 @@ void Game::RenderNewAdventure() const
     );
 
     CenterText(
-        "Your current adventure will end.",
+        newAdventureSaveFailed
+            ? "Unable to save progress. Please retry."
+            : "Your personal settings will be preserved.",
         275, 21,
-        Theme::TEXT_SECONDARY
+        newAdventureSaveFailed
+            ? Theme::DANGER
+            : Theme::TEXT_SECONDARY
     );
 
     DrawRectangleRec(
@@ -1438,15 +1527,15 @@ void Game::RenderNewAdventure() const
     );
 
     CenterText(
-        "Restore full health and reset gold",
+        "Reset gold, equipment and restore health",
         370, 19,
         Theme::TEXT_PRIMARY
     );
 
     CenterText(
-        "Unlocked chambers will be preserved",
+        "All chamber progress will be reset",
         410, 18,
-        Theme::SUCCESS
+        Theme::DANGER
     );
 
     UI::Button(
